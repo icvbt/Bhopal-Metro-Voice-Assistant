@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Call Analytics Dashboard</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        
+        body {
+            margin: 0;
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f5f7fb;
+            color: #111827;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: auto;
+            padding: 35px 20px;
+        }
+        
+        .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+        
+        h1 {
+            margin: 0;
+            font-size: 30px;
+        }
+        
+        .subtitle {
+            margin-top: 8px;
+            color: #6b7280;
+        }
+        
+        .refresh {
+            border: none;
+            background: #111827;
+            color: white;
+            padding: 11px 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .refresh:hover {
+            background: #374151;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 18px;
+            margin-bottom: 18px;
+        }
+        
+        .extra-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+            margin-bottom: 25px;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 24px;
+            border-radius: 14px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.07);
+        }
+        
+        .stat-title {
+            color: #6b7280;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        
+        .stat-number {
+            font-size: 30px;
+            font-weight: bold;
+        }
+        
+        .success {
+            color: #15803d;
+        }
+        
+        .failed {
+            color: #dc2626;
+        }
+        
+        .pending {
+            color: #d97706;
+        }
+        
+        .blue {
+            color: #2563eb;
+        }
+        
+        .purple {
+            color: #7c3aed;
+        }
+        
+        .section {
+            background: white;
+            border-radius: 14px;
+            padding: 24px;
+            margin-bottom: 25px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.07);
+        }
+        
+        .section h2 {
+            margin-top: 0;
+            margin-bottom: 20px;
+        }
+        
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 350px;
+        }
+        
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 700px;
+        }
+        
+        th,
+        td {
+            padding: 14px 12px;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        
+        th {
+            color: #6b7280;
+            font-size: 13px;
+            text-transform: uppercase;
+        }
+        
+        td {
+            font-size: 14px;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .badge-success {
+            background: #dcfce7;
+            color: #166534;
+        }
+        
+        .badge-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
+        .badge-failed {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+        
+        .empty {
+            text-align: center;
+            padding: 30px;
+            color: #6b7280;
+        }
+        
+        .footer {
+            margin-top: 20px;
+            color: #9ca3af;
+            font-size: 13px;
+            text-align: center;
+        }
+        
+        @media (max-width: 900px) {
+            .stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .extra-stats {
+                grid-template-columns: 1fr;
+            }
+            .top {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 15px;
+            }
+        }
+        
+        @media (max-width: 600px) {
+            .stats {
+                grid-template-columns: 1fr;
+            }
+            .container {
+                padding: 20px 12px;
+            }
+            h1 {
+                font-size: 25px;
+            }
+            .chart-container {
+                height: 280px;
+            }
+        }
+    </style>
+
+</head>
+
+
+<body>
+
+    <div class="container">
+
+
+        <!-- HEADER -->
+
+        <div class="top">
+
+            <div>
+
+                <h1>
+                    Call Analytics Dashboard
+                </h1>
+
+                <div class="subtitle">
+                    Murf + LiveKit Voice Agent
+                </div>
+
+            </div>
+
+            <button class="refresh" onclick="refreshStats()">
+            Refresh
+        </button>
+
+        </div>
+
+
+        <!-- MAIN STATISTICS -->
+
+        <div class="stats">
+
+
+            <div class="stat-card">
+
+                <div class="stat-title">
+                    Total Calls
+                </div>
+
+                <div class="stat-number" id="total-calls">
+                    {{ stats.total }}
+                </div>
+
+            </div>
+
+
+            <div class="stat-card">
+
+                <div class="stat-title">
+                    Successful Calls
+                </div>
+
+                <div class="stat-number success" id="successful-calls">
+                    {{ stats.successful }}
+                </div>
+
+            </div>
+
+
+            <div class="stat-card">
+
+                <div class="stat-title">
+                    Failed Calls
+                </div>
+
+                <div class="stat-number failed" id="failed-calls">
+                    {{ stats.failed }}
+                </div>
+
+            </div>
+
+
+            <div class="stat-card">
+
+                <div class="stat-title">
+                    Pending Calls
+                </div>
+
+                <div class="stat-number pending" id="pending-calls">
+                    {{ stats.pending }}
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- EXTRA STATISTICS -->
+
+        <div class="extra-stats">
+
+
+            <div class="stat-card">
+
+                <div class="stat-title">
+                    Success Rate
+                </div>
+
+                <div class="stat-number blue" id="success-rate">
+                    {{ stats.success_rate }}%
+                </div>
+
+            </div>
+
+
+            <div class="stat-card">
+
+                <div class="stat-title">
+                    Average Call Duration
+                </div>
+
+                <div class="stat-number purple" id="average-duration">
+                    0m 0s
+                </div>
+
+            </div>
+
+
+            <div class="stat-card">
+
+                <div class="stat-title">
+                    Total Talk Time
+                </div>
+
+                <div class="stat-number purple" id="total-duration">
+                    0m 0s
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- CHART -->
+
+        <div class="section">
+
+            <h2>
+                Call Analytics
+            </h2>
+
+            <div class="chart-container">
+
+                <canvas id="callsChart"></canvas>
+
+            </div>
+
+        </div>
+
+
+        <!-- RECENT CALLS -->
+
+        <div class="section">
+
+            <h2>
+                Recent Calls
+            </h2>
+
+
+            {% if calls %}
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+
+                        <tr>
+
+                            <th>ID</th>
+
+                            <th>Room</th>
+
+                            <th>Started</th>
+
+                            <th>Ended</th>
+
+                            <th>Duration</th>
+
+                            <th>Outcome</th>
+
+                        </tr>
+
+                    </thead>
+
+
+                    <tbody>
+
+                        {% for call in calls %}
+
+                        <tr>
+
+                            <td>
+                                {{ call["id"] }}
+                            </td>
+
+                            <td>
+                                {{ call["room_name"] }}
+                            </td>
+
+                            <td>
+                                {{ call["started_at"] }}
+                            </td>
+
+                            <td>
+                                {{ call["ended_at"] or "-" }}
+                            </td>
+
+                            <td>
+                                {{ call["duration"] }}
+                            </td>
+
+                            <td>
+
+                                {% if call["outcome"] == "SUCCESS" %}
+
+                                <span class="badge badge-success">
+                                    SUCCESS
+                                </span> {% elif call["outcome"] == "FAILED" %}
+
+                                <span class="badge badge-failed">
+                                    FAILED
+                                </span> {% else %}
+
+                                <span class="badge badge-pending">
+                                    {{ call["outcome"] }}
+                                </span> {% endif %}
+
+                            </td>
+
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+
+            {% else %}
+
+            <div class="empty">
+                No calls found.
+            </div>
+
+            {% endif %}
+
+        </div>
+
+
+        <div class="footer">
+
+            Call Analytics • LiveKit • Murf
+
+        </div>
+
+
+    </div>
+
+
+    <script>
+        /*
+         * Convert seconds into readable time.
+         */
+
+        function formatDuration(seconds) {
+
+            seconds = Math.round(
+                Number(seconds) || 0
+            );
+
+            const hours =
+                Math.floor(seconds / 3600);
+
+            const minutes =
+                Math.floor(
+                    (seconds % 3600) / 60
+                );
+
+            const remainingSeconds =
+                seconds % 60;
+
+
+            if (hours > 0) {
+
+                return (
+                    hours +
+                    "h " +
+                    minutes +
+                    "m"
+                );
+
+            }
+
+
+            return (
+                minutes +
+                "m " +
+                remainingSeconds +
+                "s"
+            );
+        }
+
+
+        /*
+         * Create empty chart.
+         *
+         * Data will come from /api/stats.
+         */
+
+        const ctx =
+            document.getElementById(
+                "callsChart"
+            );
+
+
+        const callsChart =
+            new Chart(
+                ctx, {
+                    type: "bar",
+
+                    data: {
+
+                        labels: [
+                            "Successful",
+                            "Pending",
+                            "Failed"
+                        ],
+
+                        datasets: [
+
+                            {
+                                label: "Calls",
+
+                                data: [
+                                    0,
+                                    0,
+                                    0
+                                ],
+
+                                borderWidth: 1
+                            }
+
+                        ]
+
+                    },
+
+                    options: {
+
+                        responsive: true,
+
+                        maintainAspectRatio: false,
+
+                        plugins: {
+
+                            legend: {
+                                display: false
+                            }
+
+                        },
+
+                        scales: {
+
+                            y: {
+
+                                beginAtZero: true,
+
+                                ticks: {
+                                    precision: 0
+                                }
+
+                            }
+
+                        }
+
+                    }
+
+                }
+            );
+
+
+        /*
+         * Load statistics from Flask API.
+         */
+
+        async function refreshStats() {
+
+            try {
+
+                const response =
+                    await fetch("/api/stats");
+
+                if (!response.ok) {
+
+                    throw new Error(
+                        "Failed to fetch statistics"
+                    );
+
+                }
+
+                const stats =
+                    await response.json();
+
+
+                /*
+                 * Update cards.
+                 */
+
+                document
+                    .getElementById("total-calls")
+                    .textContent =
+                    stats.total;
+
+
+                document
+                    .getElementById("successful-calls")
+                    .textContent =
+                    stats.successful;
+
+
+                document
+                    .getElementById("failed-calls")
+                    .textContent =
+                    stats.failed;
+
+
+                document
+                    .getElementById("pending-calls")
+                    .textContent =
+                    stats.pending;
+
+
+                document
+                    .getElementById("success-rate")
+                    .textContent =
+                    stats.success_rate + "%";
+
+
+                /*
+                 * Update duration cards.
+                 */
+
+                document
+                    .getElementById("average-duration")
+                    .textContent =
+                    formatDuration(
+                        stats.average_duration
+                    );
+
+
+                document
+                    .getElementById("total-duration")
+                    .textContent =
+                    formatDuration(
+                        stats.total_duration
+                    );
+
+
+                /*
+                 * Update chart.
+                 */
+
+                callsChart
+                    .data
+                    .datasets[0]
+                    .data = [
+
+                        stats.successful,
+
+                        stats.pending,
+
+                        stats.failed
+
+                    ];
+
+
+                callsChart.update();
+
+
+            } catch (error) {
+
+                console.error(
+                    "Dashboard refresh error:",
+                    error
+                );
+
+            }
+
+        }
+
+
+        /*
+         * Load data immediately.
+         */
+
+        refreshStats();
+
+
+        /*
+         * Refresh every 5 seconds.
+         */
+
+        setInterval(
+            refreshStats,
+            5000
+        );
+    </script>
+
+
+</body>
+
+</html>

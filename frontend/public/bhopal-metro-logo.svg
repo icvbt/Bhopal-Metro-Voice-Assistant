@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Bhopal Metro">
+  <rect width="64" height="64" rx="14" fill="#C8102E"/>
+  <rect x="17" y="9" width="30" height="33" rx="7" fill="#ffffff"/>
+  <rect x="22" y="15" width="20" height="11" rx="3" fill="#C8102E"/>
+  <circle cx="24" cy="35" r="2.5" fill="#C8102E"/>
+  <circle cx="40" cy="35" r="2.5" fill="#C8102E"/>
+  <path d="M13 51h38M21 57h22M43 42.5l7 7M21 42.5l-7 7" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+</svg>

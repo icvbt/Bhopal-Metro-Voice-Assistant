@@ -1,0 +1,426 @@
+{
+  "meta": {
+    "dataset": "bhopal_metro",
+    "version": 1,
+    "currency": "INR",
+    "timezone": "Asia/Kolkata",
+    "last_verified": "2026-08-23",
+    "operator": "Madhya Pradesh Metro Rail Corporation Limited (MPMRCL)",
+    "disclaimer": "All data is transcribed from official MPMRCL publications. Fares shown are base (token) fares. Timings may change; re-verify against mpmetrorail.com before relying on them.",
+    "sources": [
+      {
+        "name": "Bhopal Metro Base Fare Chart (official MPMRCL PDF)",
+        "url": "https://mpmetrorail.com/uploads/media/Bhopal_Fare_matrix.pdf",
+        "retrieved": "2026-08-23"
+      },
+      {
+        "name": "Weekday timetable, Subhash Nagar to AIIMS (official MPMRCL PDF)",
+        "url": "https://mpmetrorail.com/uploads/media/Departure_-_TT_4T_SIG_1130-1930_WeekDay_SBNG_to_ASMB.pdf",
+        "retrieved": "2026-08-23"
+      },
+      {
+        "name": "Weekday timetable, AIIMS to Subhash Nagar (official MPMRCL PDF)",
+        "url": "https://mpmetrorail.com/uploads/media/Departure_-_TT_4T_SIG_1130-1930_WeekDay_ASMB_To_SBNG.pdf",
+        "retrieved": "2026-08-23"
+      },
+      {
+        "name": "Sunday / Holiday timetable (official MPMRCL PDF)",
+        "url": "https://mpmetrorail.com/uploads/media/Departure_-_TT_4T_SIG_1130-2030_Sunday_Holiday.pdf",
+        "retrieved": "2026-08-23"
+      },
+      {
+        "name": "About Bhopal Metro - Phase 1 lines (official MPMRCL page)",
+        "url": "https://www.mpmetrorail.com/about-bhopal",
+        "retrieved": "2026-08-23"
+      },
+      {
+        "name": "MPMRCL homepage - commercial run announcement (official MPMRCL page)",
+        "url": "https://www.mpmetrorail.com/",
+        "retrieved": "2026-08-23"
+      }
+    ]
+  },
+
+  "operational_corridor": {
+    "id": "priority-corridor-subhash-nagar-aiims",
+    "line_id": "bpl-line2-orange",
+    "name_en": "Subhash Nagar - AIIMS Priority Corridor",
+    "status": "operational",
+    "opened_date": "2025-12-20",
+    "length_km": 7.2,
+    "station_ids_in_order": [
+      "subhash_nagar",
+      "kendriya_vidyalaya",
+      "board_office_chauraha",
+      "mp_nagar",
+      "rani_kamalapati",
+      "drm_office",
+      "alkapuri",
+      "aiims"
+    ],
+    "directions": ["towards_aiims", "towards_subhash_nagar"],
+    "source": "MPMRCL homepage announcement and official timetables"
+  },
+
+  "lines": [
+    {
+      "id": "bpl-line2-orange",
+      "name_en": "Line-2 (Orange Line)",
+      "corridor_en": "Karond Circle - AIIMS",
+      "status": "under_construction",
+      "note": "Phase 1 line under construction. Only the Subhash Nagar to AIIMS priority corridor segment is operational (commercial run since 2025-12-20). Intermediate stations of the full alignment are not yet verified from official sources.",
+      "station_ids": [
+        "karond_circle",
+        "subhash_nagar",
+        "kendriya_vidyalaya",
+        "board_office_chauraha",
+        "mp_nagar",
+        "rani_kamalapati",
+        "drm_office",
+        "alkapuri",
+        "aiims"
+      ],
+      "source": "https://www.mpmetrorail.com/about-bhopal"
+    },
+    {
+      "id": "bpl-line5-blue",
+      "name_en": "Line-5 (Blue Line)",
+      "corridor_en": "Bhadbhada Square - Ratnagiri Tiraha",
+      "status": "under_construction",
+      "note": "Phase 1 line under construction. No segment is operational. Intermediate stations are not yet verified from official sources.",
+      "station_ids": ["bhadbhada_square", "ratnagiri_tiraha"],
+      "source": "https://www.mpmetrorail.com/about-bhopal"
+    }
+  ],
+
+  "stations": [
+    {
+      "id": "subhash_nagar",
+      "code": "SBNG",
+      "name_en": "Subhash Nagar",
+      "name_hi": "\u0938\u0941\u092d\u093e\u0937 \u0928\u0917\u0930",
+      "status": "operational",
+      "interchange": false,
+      "order_on_corridor": 1,
+      "aliases": [
+        "subhash nagar metro",
+        "subhash nagar metro station",
+        "sbng"
+      ],
+      "hindi_source": "Official fare chart PDF"
+    },
+    {
+      "id": "kendriya_vidyalaya",
+      "code": "KVDY",
+      "name_en": "Kendriya Vidyalaya",
+      "name_hi": "\u0915\u0947\u0928\u094d\u0926\u094d\u0930\u0940\u092f \u0935\u093f\u0926\u094d\u092f\u093e\u0932\u092f",
+      "status": "operational",
+      "interchange": false,
+      "order_on_corridor": 2,
+      "aliases": [
+        "kendriya vidyalaya metro",
+        "kendriya vidyalaya metro station",
+        "kvdy"
+      ],
+      "hindi_source": "Official fare chart PDF"
+    },
+    {
+      "id": "board_office_chauraha",
+      "code": "BOC",
+      "name_en": "Board Office Chauraha",
+      "name_hi": "\u092c\u094b\u0930\u094d\u0921 \u0911\u092b\u093f\u0938 \u091a\u094c\u0930\u093e\u0939\u093e",
+      "status": "operational",
+      "interchange": false,
+      "order_on_corridor": 3,
+      "aliases": [
+        "board office chauraha metro",
+        "board office chauraha metro station",
+        "board office",
+        "boc"
+      ],
+      "hindi_source": "Official fare chart PDF"
+    },
+    {
+      "id": "mp_nagar",
+      "code": "MPNR",
+      "name_en": "MP Nagar",
+      "name_hi": "\u090f\u092e\u092a\u0940 \u0928\u0917\u0930",
+      "status": "operational",
+      "interchange": false,
+      "order_on_corridor": 4,
+      "aliases": [
+        "mp nagar metro",
+        "mp nagar metro station",
+        "m p nagar",
+        "mpnr"
+      ],
+      "hindi_source": "Official fare chart PDF"
+    },
+    {
+      "id": "rani_kamalapati",
+      "code": "RKPS",
+      "name_en": "Rani Kamalapati",
+      "name_hi": "\u0930\u093e\u0928\u0940 \u0915\u092e\u0932\u093e\u092a\u0924\u093f",
+      "status": "operational",
+      "interchange": false,
+      "order_on_corridor": 5,
+      "aliases": [
+        "rani kamalapati metro",
+        "rani kamalapati metro station",
+        "rkps"
+      ],
+      "hindi_source": "Official fare chart PDF"
+    },
+    {
+      "id": "drm_office",
+      "code": "DRMO",
+      "name_en": "DRM Office",
+      "name_hi": "\u0921\u0940\u0906\u0930\u090f\u092e \u0911\u092b\u093f\u0938",
+      "status": "operational",
+      "interchange": false,
+      "order_on_corridor": 6,
+      "aliases": [
+        "drm office metro",
+        "drm office metro station",
+        "drmo"
+      ],
+      "hindi_source": "Official fare chart PDF"
+    },
+    {
+      "id": "alkapuri",
+      "code": "ALKR",
+      "name_en": "Alkapuri",
+      "name_hi": "\u0905\u0932\u0915\u093e\u092a\u0941\u0930\u0940",
+      "status": "operational",
+      "interchange": false,
+      "order_on_corridor": 7,
+      "aliases": [
+        "alkapuri metro",
+        "alkapuri metro station",
+        "alkr"
+      ],
+      "hindi_source": "Official fare chart PDF"
+    },
+    {
+      "id": "aiims",
+      "code": "AMSB",
+      "name_en": "AIIMS",
+      "name_hi": "\u090f\u092e\u094d\u0938",
+      "status": "operational",
+      "interchange": false,
+      "order_on_corridor": 8,
+      "aliases": [
+        "aiims bhopal",
+        "aiims metro",
+        "aiims metro station",
+        "amsb"
+      ],
+      "hindi_source": "Official fare chart PDF"
+    },
+    {
+      "id": "karond_circle",
+      "code": null,
+      "name_en": "Karond Circle",
+      "name_hi": null,
+      "status": "under_construction",
+      "interchange": false,
+      "order_on_corridor": null,
+      "aliases": ["karond"],
+      "note": "Terminal of full Line-2 (Orange) per MPMRCL Phase 1 description. No station code or Hindi name verified from official sources."
+    },
+    {
+      "id": "bhadbhada_square",
+      "code": null,
+      "name_en": "Bhadbhada Square",
+      "name_hi": null,
+      "status": "under_construction",
+      "interchange": false,
+      "order_on_corridor": null,
+      "aliases": ["bhadbhada"],
+      "note": "Terminal of Line-5 (Blue) per MPMRCL Phase 1 description. No station code or Hindi name verified from official sources."
+    },
+    {
+      "id": "ratnagiri_tiraha",
+      "code": null,
+      "name_en": "Ratnagiri Tiraha",
+      "name_hi": null,
+      "status": "under_construction",
+      "interchange": false,
+      "order_on_corridor": null,
+      "aliases": [],
+      "note": "Terminal of Line-5 (Blue) per MPMRCL Phase 1 description. No station code or Hindi name verified from official sources."
+    }
+  ],
+
+  "fares": {
+    "type": "base_token_fare_matrix",
+    "unit": "INR",
+    "slab_summary": "Up to 2 hops Rs 20, 3-5 hops Rs 30, 6+ hops Rs 40",
+    "matrix": {
+      "subhash_nagar": {
+        "subhash_nagar": null,
+        "kendriya_vidyalaya": 20,
+        "board_office_chauraha": 20,
+        "mp_nagar": 30,
+        "rani_kamalapati": 30,
+        "drm_office": 30,
+        "alkapuri": 40,
+        "aiims": 40
+      },
+      "kendriya_vidyalaya": {
+        "subhash_nagar": 20,
+        "kendriya_vidyalaya": null,
+        "board_office_chauraha": 20,
+        "mp_nagar": 20,
+        "rani_kamalapati": 30,
+        "drm_office": 30,
+        "alkapuri": 30,
+        "aiims": 40
+      },
+      "board_office_chauraha": {
+        "subhash_nagar": 20,
+        "kendriya_vidyalaya": 20,
+        "board_office_chauraha": null,
+        "mp_nagar": 20,
+        "rani_kamalapati": 20,
+        "drm_office": 30,
+        "alkapuri": 30,
+        "aiims": 30
+      },
+      "mp_nagar": {
+        "subhash_nagar": 30,
+        "kendriya_vidyalaya": 20,
+        "board_office_chauraha": 20,
+        "mp_nagar": null,
+        "rani_kamalapati": 20,
+        "drm_office": 20,
+        "alkapuri": 30,
+        "aiims": 30
+      },
+      "rani_kamalapati": {
+        "subhash_nagar": 30,
+        "kendriya_vidyalaya": 30,
+        "board_office_chauraha": 20,
+        "mp_nagar": 20,
+        "rani_kamalapati": null,
+        "drm_office": 20,
+        "alkapuri": 20,
+        "aiims": 30
+      },
+      "drm_office": {
+        "subhash_nagar": 30,
+        "kendriya_vidyalaya": 30,
+        "board_office_chauraha": 30,
+        "mp_nagar": 20,
+        "rani_kamalapati": 20,
+        "drm_office": null,
+        "alkapuri": 20,
+        "aiims": 20
+      },
+      "alkapuri": {
+        "subhash_nagar": 40,
+        "kendriya_vidyalaya": 30,
+        "board_office_chauraha": 30,
+        "mp_nagar": 30,
+        "rani_kamalapati": 20,
+        "drm_office": 20,
+        "alkapuri": null,
+        "aiims": 20
+      },
+      "aiims": {
+        "subhash_nagar": 40,
+        "kendriya_vidyalaya": 40,
+        "board_office_chauraha": 30,
+        "mp_nagar": 30,
+        "rani_kamalapati": 30,
+        "drm_office": 20,
+        "alkapuri": 20,
+        "aiims": null
+      }
+    },
+    "notes": [
+      "Exact fares transcribed from the official MPMRCL Bhopal fare matrix PDF.",
+      "Diagonal entries are null because same-station journeys have no fare.",
+      "No fares exist yet for under-construction stations; none were invented."
+    ]
+  },
+
+  "schedule": {
+    "timezone": "Asia/Kolkata",
+    "headway_minutes": 15,
+    "weekday": {
+      "towards_aiims": {
+        "from_station_id": "subhash_nagar",
+        "to_station_id": "aiims",
+        "first_departure": "11:30",
+        "last_departure": "19:00",
+        "offsets_minutes_from_terminal_departure": {
+          "subhash_nagar": 0,
+          "kendriya_vidyalaya": 4,
+          "board_office_chauraha": 7,
+          "mp_nagar": 10,
+          "rani_kamalapati": 13,
+          "drm_office": 16.5,
+          "alkapuri": 19.5,
+          "aiims": 23
+        }
+      },
+      "towards_subhash_nagar": {
+        "from_station_id": "aiims",
+        "to_station_id": "subhash_nagar",
+        "first_departure": "12:00",
+        "last_departure": "19:30",
+        "offsets_minutes_from_terminal_departure": {
+          "aiims": 0,
+          "alkapuri": 4,
+          "drm_office": 7,
+          "rani_kamalapati": 10,
+          "mp_nagar": 13,
+          "board_office_chauraha": 16,
+          "kendriya_vidyalaya": 19,
+          "subhash_nagar": 22
+        }
+      }
+    },
+    "sunday_holiday": {
+      "towards_aiims": {
+        "from_station_id": "subhash_nagar",
+        "to_station_id": "aiims",
+        "first_departure": "11:30",
+        "last_departure": "20:00",
+        "offsets_minutes_from_terminal_departure": {
+          "subhash_nagar": 0,
+          "kendriya_vidyalaya": 4,
+          "board_office_chauraha": 7,
+          "mp_nagar": 10,
+          "rani_kamalapati": 13,
+          "drm_office": 16.5,
+          "alkapuri": 19.5,
+          "aiims": 23
+        }
+      },
+      "towards_subhash_nagar": {
+        "from_station_id": "aiims",
+        "to_station_id": "subhash_nagar",
+        "first_departure": "12:00",
+        "last_departure": "20:30",
+        "offsets_minutes_from_terminal_departure": {
+          "aiims": 0,
+          "alkapuri": 4,
+          "drm_office": 7,
+          "rani_kamalapati": 10,
+          "mp_nagar": 13,
+          "board_office_chauraha": 16,
+          "kendriya_vidyalaya": 19,
+          "subhash_nagar": 22
+        }
+      }
+    },
+    "end_to_end_journey_minutes": {"towards_aiims": 23, "towards_subhash_nagar": 22},
+    "notes": [
+      "Departures every 15 minutes in both directions on all published timetables.",
+      "The Sunday/Holiday timetable also applies to public holidays per MPMRCL; individual gazetted holidays are not enumerated in this dataset.",
+      "Weekday service currently starts at 11:30 AM per the official weekday timetable."
+    ]
+  }
+}

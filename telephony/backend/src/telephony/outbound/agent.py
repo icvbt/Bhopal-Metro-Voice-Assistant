@@ -171,11 +171,11 @@ async def outbound_agent(ctx: JobContext):
     # Same voice pipeline as src/agent.py — see that file for the annotated version.
     session = AgentSession(
         stt=deepgram.STT(model="nova-3"),
-        llm=google.LLM(
-            model="gemini-2.5-flash",
+        llm=anthropic.LLM(
+            model="claude-sonnet-5-5",
         ),
         tts=murf.TTS(
-            voice="en-US-matthew",
+            voice="anisha",
             style="Conversation",
             tokenizer=tokenize.basic.SentenceTokenizer(min_sentence_len=2),
             text_pacing=True,

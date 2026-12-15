@@ -3,7 +3,7 @@
     "name": "linphone-trunk",
     "address": "sip.linphone.org",
     "transport": "SIP_TRANSPORT_TLS",
-    "numbers": ["sip:divyamp06sip.linphone.org"]
+    "numbers": ["sip:icvbt"]
   }
 }
 

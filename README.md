@@ -66,11 +66,13 @@ Ticket booking is **not** implemented and is not claimed anywhere in this projec
               Deepgram STT       Anthropic Claude         Murf TTS
               (speech→text)      (reasoning + tools)      (text→voice)
                                         │
-              ┌─────────────────────────┼─────────────────────┐
-              ▼                         ▼                     ▼
-     bhopal_metro.json          SQLite (voice_agent.db)   Outbound agent
-     via metro_database.py      users · escalations ·     + dial dispatch
-     (verified dataset)         calls                     over SIP trunk
+               ┌─────────────────────────┼─────────────────────┐
+               ▼                         ▼                     ▼
+      bhopal_metro.json          SQLite voice_agent.db    Outbound agent
+      (canonical dataset)        users · escalations ·    + dial dispatch
+               │                 calls                    over SIP trunk
+               ▼
+   bhopal_metro.db (generated) ──► metro_database.py
 ```
 
 **Call flow (inbound):**
@@ -82,13 +84,32 @@ Ticket booking is **not** implemented and is not claimed anywhere in this projec
 
 ## 6. Bhopal Metro Data
 
-Metro reference data lives in [`backend/data/bhopal_metro.json`](backend/data/bhopal_metro.json) and is loaded by [`backend/src/metro_database.py`](backend/src/metro_database.py):
+Metro reference data lives in the canonical JSON file [`backend/data/bhopal_metro.json`](backend/data/bhopal_metro.json). The runtime reads the generated SQLite database `backend/data/bhopal_metro.db` through [`backend/src/metro_database.py`](backend/src/metro_database.py); the two databases are separate, and `voice_agent.db` (users/escalations/calls) is never touched by the metro importer.
 
 - **Locally curated from authoritative MPMRCL sources.** Every fare, timetable entry, and station status was transcribed directly from official publications of the Madhya Pradesh Metro Rail Corporation (fare chart PDF, weekday timetables, Sunday/holiday timetable, project pages). Source URLs and a `last_verified` date are embedded in the dataset itself.
 - **No public API exists.** Our research confirmed that MPMRCL publishes no developer API, and no GTFS/GTFS-RT feed for Bhopal Metro is available in public transit-data catalogs.
-- **Local dataset over unreliable third parties.** Popular aggregator websites disagree with each other and with MPMRCL on fares and timings. We therefore refuse to scrape them; the curated JSON is the single source of truth, validated at load time (symmetric fare matrix, consistent schedules, corridor integrity).
+- **Local dataset over unreliable third parties.** Popular aggregator websites disagree with each other and with MPMRCL on fares and timings. We therefore refuse to scrape them; the curated JSON is the single source of truth, validated at import time (symmetric fare matrix, consistent schedules, corridor integrity, facility links, alias collisions).
 - **Honest status modeling.** Stations carry explicit statuses (`operational`, `under_construction`, `approved`, `planned`). Only the Subhash Nagar ↔ AIIMS priority corridor is operational; tools never present planned stations as usable.
-- Refreshing the data means re-checking the official PDFs and updating the JSON with a new `last_verified` date — a deliberate trade-off favoring accuracy over automation while no official API exists.
+- **Offers are date-checked in Asia/Kolkata.** Promotional offers have `valid_from` and inclusive `valid_through` dates; expired or not-yet-effective offers are not reported as active, while their records remain in the database.
+- **Generated, versioned database.** The importer builds STRICT tables (SQLite 3.37+ required) in one validated transaction, records source versions and change history, and backs up the previous database to `backend/data/backups/` before an explicit update. Generated databases and backups are not manually edited.
+- **Safe startup.** `start_app.ps1` and `start_app.sh` run `--startup`: a missing database is built automatically, a matching source SHA exits without changes, and a stale existing database stops startup with explicit import instructions (no silent re-import or backup).
+
+Bootstrap or update explicitly (from the repository root):
+
+PowerShell:
+
+```powershell
+cd backend
+uv run python scripts/import_bhopal_metro.py --dry-run
+uv run python scripts/import_bhopal_metro.py
+```
+
+Linux:
+
+```bash
+(cd backend && uv run python scripts/import_bhopal_metro.py --dry-run)
+(cd backend && uv run python scripts/import_bhopal_metro.py)
+```
 
 ## 7. Reminder Workflow
 
@@ -134,8 +155,8 @@ Caller → registration → journey details → reminder → scheduler → outbo
 │   │   ├── agent.py                 # Inbound voice assistant (entrypoint):
 │   │   │                            #   SYSTEM_PROMPT, metro tools, memory,
 │   │   │                            #   escalation, pipeline config
-│   │   ├── metro_database.py        # Loads/validates bhopal_metro.json;
-│   │   │                            #   station/fare/schedule/departure queries
+│   │   ├── metro_database.py        # Read-only SQLite access to the
+│   │   │                            #   generated metro database
 │   │   ├── database.py              # SQLite: users, escalations
 │   │   ├── analytics.py             # Call outcome tracking helpers
 │   │   ├── analytics_agent.py       # Analytics specialist handoff agent
@@ -145,12 +166,17 @@ Caller → registration → journey details → reminder → scheduler → outbo
 │   │           ├── agent.py         # Outbound worker (agent_name: outbound-agent)
 │   │           ├── dial.py          # Dispatch script that triggers an outbound call
 │   │           └── outbound-trunk.json
+│   ├── scripts/
+│   │   └── import_bhopal_metro.py   # Validate JSON and build/update metro DB
 │   ├── data/
-│   │   └── bhopal_metro.json        # Verified metro dataset (MPMRCL-sourced)
+│   │   ├── bhopal_metro.json        # Canonical verified metro dataset
+│   │   └── bhopal_metro.db          # Generated runtime database
 │   ├── dashboard/app.py             # Flask dashboard over call analytics
 │   ├── tests/
 │   │   ├── test_agent.py            # LLM-judged end-to-end agent tests
-│   │   └── test_metro_database.py   # Data-layer unit tests
+│   │   ├── test_metro_database.py   # Runtime data-layer tests
+│   │   ├── test_metro_import.py     # Migration/backup/startup tests
+│   │   └── test_metro_database_parity.py  # JSON-vs-SQLite parity tests
 │   └── pyproject.toml               # Dependencies (uv)
 │
 └── frontend/                        # Next.js voice UI (LiveKit Agents UI)
@@ -167,6 +193,7 @@ Prerequisites: **Python 3.10+**, [uv](https://docs.astral.sh/uv/), Node.js with 
 # Backend
 cd backend
 uv sync
+uv run python scripts/import_bhopal_metro.py --startup   # create DB if missing
 uv run python src/agent.py download-files   # first time only (VAD/turn-detector models)
 
 # Frontend
@@ -213,12 +240,14 @@ uv run python src/agent.py dev        # development worker
 uv run python src/agent.py console    # terminal-only testing (no audio)
 ```
 
-To run everything at once (local LiveKit optional, backend, frontend):
+To run everything at once (local LiveKit optional, backend, frontend; includes the safe metro DB startup check):
 
 ```bash
 ./start_app.sh       # macOS/Linux
-./start_app.ps1      # Windows
+./start_app.ps1      # Windows PowerShell
 ```
+
+If `bhopal_metro.json` changed, run the explicit importer shown in Section 6 before starting; startup intentionally will not update or back up an existing stale database.
 
 Open the browser UI (Next.js default `http://localhost:3000`) and start talking, or dial in over SIP.
 
@@ -243,9 +272,12 @@ uv run python src/telephony/outbound/dial.py --to +15551234567
 cd backend
 uv run python -m pytest                       # full suite: data layer + LLM-judged agent tests
 uv run python -m pytest tests/test_metro_database.py   # fast, offline data-layer tests only
+uv run python -m pytest tests/test_metro_database.py tests/test_metro_import.py tests/test_metro_database_parity.py
 ```
 
 - `test_metro_database.py` validates station resolution (e.g., "AIIMS", "AIIMS Metro", "AMSB" → same station), exact official fares, schedule windows, and rejection of non-operational/unknown stations.
+- `test_metro_import.py` validates fresh imports, safe startup/no-op behavior, backup and history preservation, rollback, aliases/fares/departures/facility validation, SQLite version guard, and `voice_agent.db` protection.
+- `test_metro_database_parity.py` compares every public data lookup exhaustively against the canonical JSON, including departure boundaries and offer validity across Asia/Kolkata date rollovers.
 - `test_agent.py` runs real conversations against the agent and uses an **LLM-as-judge** to evaluate responses (requires LiveKit credentials).
 
 Linting:

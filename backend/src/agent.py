@@ -38,6 +38,7 @@ from metro_database import (
     get_next_departure,
     get_schedule,
     get_station_info,
+    get_ticketing_info,
     list_operational_stations,
 )
 
@@ -111,14 +112,18 @@ Prioritize passenger safety and accurate information at all times.
 METRO TOOLS:
 
 You have metro tools backed by a verified dataset transcribed from
-official MPMRCL publications. For any question about fares, operating
-hours, station availability, station details, departure times, or
-operational routes, you MUST use the matching tool and answer only
-from its result. Never answer these questions from memory.
+official MPMRCL publications. For any question about fares, discounts,
+NCMC cards, operating hours, station availability, station details,
+departure times, or operational routes, you MUST use the matching tool
+and answer only from its result. Never answer these questions from
+memory.
 
 - list_stations: stations currently in service
-- get_station_info: details about one station
-- lookup_fare: fare between two stations
+- get_station_info: details about one station, including verified
+  connections, nearest bus stop, and corridor facilities
+- lookup_fare: base fare between two stations
+- get_ticketing_info: current promotional discounts, e-wallet recharge
+  bonuses, and NCMC card details
 - get_metro_schedule: first and last trains plus frequency
 - get_next_departure: upcoming departures from a station
 
@@ -136,6 +141,14 @@ TOOL RESULT RULES:
    information is based on MPMRCL when appropriate.
 5. If the passenger names an origin and destination, confirm both
    stations before giving a fare or route.
+6. Do not describe service as uniformly every 15 minutes. Use the
+   frequency and explicit timetable information returned by
+   get_metro_schedule and get_next_departure.
+7. Automatic day selection uses the Sunday/holiday timetable only on
+   Sundays. Public holidays are not auto-detected; mention this when
+   relevant.
+8. Parking availability is not verified in the dataset. Do not claim
+   parking is available.
 
 
 KNOWLEDGE LIMITS:
@@ -627,11 +640,38 @@ class Assistant(Agent):
         hindi = (
             f" ({info['name_hi']})" if info.get("name_hi") else ""
         )
-        return (
+        parts = [
             f"{info['name_en']}{hindi}, station code "
             f"{info['code']}, is operational on the Subhash Nagar to "
             f"AIIMS corridor. This is based on the MPMRCL dataset."
+        ]
+        if info["connections"]:
+            parts.append(
+                "Verified connections: "
+                + "; ".join(info["connections"])
+                + "."
+            )
+        bus = info["bus_connectivity"]
+        if bus:
+            routes = ", ".join(bus["routes"])
+            parts.append(
+                f"Nearest verified bus stop: {bus['stop_name']} "
+                f"({bus['distance_meters']} m away; routes {routes})."
+            )
+        facilities = info["corridor_facilities"]
+        parts.append(
+            "Verified facilities across the operational corridor include: "
+            + ", ".join(facilities["station_facilities"])
+            + "."
         )
+        if facilities["train_features"]:
+            parts.append(
+                "Train features include: "
+                + ", ".join(facilities["train_features"])
+                + "."
+            )
+        parts.extend(facilities["notes"])
+        return " ".join(parts)
 
     @function_tool()
     async def lookup_fare(
@@ -706,22 +746,106 @@ class Assistant(Agent):
                 f"{entry['last_departure']}"
             )
 
-        headway = schedule["headway_minutes"]
+        weekday = schedule["weekday"]
+        sunday = schedule["sunday_holiday"]
         end_to_end = schedule["end_to_end_journey_minutes"]
 
         return (
-            "Bhopal Metro runs every "
-            f"{headway} minutes. Weekdays: towards AIIMS from Subhash "
-            f"Nagar {_window('weekday', 'towards_aiims')}; towards "
-            f"Subhash Nagar from AIIMS "
-            f"{_window('weekday', 'towards_subhash_nagar')}. Sundays "
-            "and holidays: towards AIIMS "
-            f"{_window('sunday_holiday', 'towards_aiims')}; towards "
-            "Subhash Nagar "
-            f"{_window('sunday_holiday', 'towards_subhash_nagar')}. The "
-            f"full journey takes about {max(end_to_end.values())} minutes. "
-            "These are the official MPMRCL timings."
+            "Bhopal Metro has separate weekday and Sunday/holiday "
+            f"timetables. Weekdays (effective {weekday['effective_from']}): "
+            "towards AIIMS from Subhash Nagar "
+            f"{_window('weekday', 'towards_aiims')}; towards Subhash "
+            "Nagar from AIIMS "
+            f"{_window('weekday', 'towards_subhash_nagar')}. "
+            f"{weekday['frequency_note']} "
+            "Sundays and public holidays "
+            f"(effective {sunday['effective_from']}): towards AIIMS from "
+            f"Subhash Nagar {_window('sunday_holiday', 'towards_aiims')}; "
+            "towards Subhash Nagar from AIIMS "
+            f"{_window('sunday_holiday', 'towards_subhash_nagar')}. "
+            f"{sunday['frequency_note']} The full journey takes about "
+            f"{max(end_to_end.values())} minutes. Automatic day selection "
+            "uses the Sunday/holiday timetable only on Sundays; public "
+            "holidays are not auto-detected. These are official MPMRCL "
+            "timings."
         )
+
+    @function_tool()
+    async def get_ticketing_info(
+        self,
+        context: RunContext,
+    ) -> str:
+        """
+        Get verified Bhopal Metro ticketing offers: current promotional
+        discounts, e-wallet recharge bonuses, and NCMC smart card rules.
+
+        Use this whenever the passenger asks about discounts, offers,
+        e-wallet recharge bonuses, NCMC cards, or concessional fares.
+        """
+
+        logger.info("METRO TOOL CALLED: get_ticketing_info")
+
+        info = get_ticketing_info()
+        offer = info["promotional_offer"]
+        ncmc = info["ncmc"]
+        fee = ncmc["issuance_fee"]
+
+        if offer["status"] in {"expired", "not_yet_effective"}:
+            promo_text = (
+                "No MPMRCL promotional offer is currently active "
+                f"(recorded validity: {offer['valid_from']} through "
+                f"{offer['valid_through']}; status: {offer['status']})."
+            )
+            offer_notes: list[str] = []
+        else:
+            offers_text = "; ".join(
+                f"{item['ticket_type'].replace('_', ' ')} "
+                f"{item['discount_percent']}%"
+                + (f" ({item['condition']})" if item.get("condition") else "")
+                + (
+                    f" (minimum {item['minimum_passengers']} passengers)"
+                    if item.get("minimum_passengers")
+                    else ""
+                )
+                for item in offer["ticket_discounts"]
+            )
+            bonuses_text = ", ".join(
+                f"Rs {tier['recharge_min_inr']}-{tier['recharge_max_inr']}: "
+                f"{tier['bonus_percent']}%"
+                for tier in offer["ewallet_recharge_bonuses"]
+            )
+            promo_text = (
+                f"MPMRCL promotional offer (valid {offer['valid_from']} "
+                f"through {offer['valid_through']}): {offers_text}. "
+                f"E-wallet recharge bonuses: {bonuses_text}."
+            )
+            offer_notes = list(offer.get("notes", []))
+
+        if ncmc["status"] in {"expired", "not_yet_available"}:
+            ncmc_text = (
+                "NCMC smart card is not currently available "
+                f"(status: {ncmc['status']}; available since "
+                f"{ncmc['available_since']})."
+            )
+            ncmc_notes: list[str] = []
+        else:
+            channels = ", ".join(ncmc["recharge_channels"])
+            fee_text = (
+                f"Rs {fee['amount_inr']}, "
+                f"{'refundable' if fee['refundable'] else 'non-refundable'}"
+            )
+            ncmc_text = (
+                f"NCMC smart card (available since {ncmc['available_since']}): "
+                f"{ncmc['single_journey_discount_percent']}% discount on "
+                "single journeys with a fare above Rs 20. "
+                f"Card issuance fee: {fee_text} "
+                f"({fee['verification_note']}). Recharge channels: {channels}. "
+                f"{ncmc['network_note']}"
+            )
+            ncmc_notes = list(ncmc.get("notes", []))
+
+        notes = " ".join(offer_notes + ncmc_notes)
+        return f"{promo_text} {ncmc_text} {notes}".strip()
 
     @function_tool()
     async def get_next_departure(

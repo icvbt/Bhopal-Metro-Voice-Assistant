@@ -16,6 +16,17 @@ if (-not (Test-CommandExists "pnpm")) {
 
 $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 
+# Create the generated metro database only if it is missing; never silently update it.
+Push-Location (Join-Path $repoRoot "backend")
+try {
+  uv run python scripts/import_bhopal_metro.py --startup
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error "Metro database startup check failed. Run 'uv run python scripts/import_bhopal_metro.py' from backend to import JSON changes explicitly."
+  }
+} finally {
+  Pop-Location
+}
+
 # Start each service in its own PowerShell window so logs remain visible.
 if (Test-CommandExists "livekit-server") {
   Start-Process powershell -ArgumentList "-NoExit", "-Command", "Set-Location '$repoRoot'; livekit-server --dev"

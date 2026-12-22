@@ -1,42 +1,72 @@
 {
   "meta": {
     "dataset": "bhopal_metro",
-    "version": 1,
+    "version": 2,
     "currency": "INR",
     "timezone": "Asia/Kolkata",
-    "last_verified": "2026-08-23",
+    "last_verified": "2026-12-19",
     "operator": "Madhya Pradesh Metro Rail Corporation Limited (MPMRCL)",
-    "disclaimer": "All data is transcribed from official MPMRCL publications. Fares shown are base (token) fares. Timings may change; re-verify against mpmetrorail.com before relying on them.",
+    "disclaimer": "All data is transcribed from official MPMRCL publications unless marked otherwise. Fares are base token fares; discounts, NCMC rules, and timetable validity dates are recorded separately. Timings may change; re-verify against mpmetrorail.com before relying on them.",
     "sources": [
       {
-        "name": "Bhopal Metro Base Fare Chart (official MPMRCL PDF)",
-        "url": "https://mpmetrorail.com/uploads/media/Bhopal_Fare_matrix.pdf",
-        "retrieved": "2026-08-23"
+        "name": "Bhopal Metro fare matrix (official MPMRCL PDF)",
+        "url": "https://www.mpmetrorail.com/uploads/media/bhopal_metro_fare_matrix.pdf",
+        "retrieved": "2026-12-19"
       },
       {
-        "name": "Weekday timetable, Subhash Nagar to AIIMS (official MPMRCL PDF)",
-        "url": "https://mpmetrorail.com/uploads/media/Departure_-_TT_4T_SIG_1130-1930_WeekDay_SBNG_to_ASMB.pdf",
-        "retrieved": "2026-08-23"
+        "name": "Revised weekday timetable, both directions (official MPMRCL PDF)",
+        "url": "https://mpmetrorail.com/uploads/media/1d7d04eac784ab2362968ca60186c8d8.pdf",
+        "retrieved": "2026-12-19"
       },
       {
-        "name": "Weekday timetable, AIIMS to Subhash Nagar (official MPMRCL PDF)",
-        "url": "https://mpmetrorail.com/uploads/media/Departure_-_TT_4T_SIG_1130-1930_WeekDay_ASMB_To_SBNG.pdf",
-        "retrieved": "2026-08-23"
+        "name": "Revised timetable announcement (official MPMRCL LinkedIn post)",
+        "url": "https://www.linkedin.com/posts/madhya-pradesh-metro-rail-corporation-limited_bhopalmetro-mpmetro-mpm-activity-7528414148754436096-GVjU",
+        "retrieved": "2026-12-19"
       },
       {
-        "name": "Sunday / Holiday timetable (official MPMRCL PDF)",
-        "url": "https://mpmetrorail.com/uploads/media/Departure_-_TT_4T_SIG_1130-2030_Sunday_Holiday.pdf",
-        "retrieved": "2026-08-23"
+        "name": "Sunday and holiday timetable (official MPMRCL PDF)",
+        "url": "https://mpmetrorail.com/uploads/media/Timetable_wef_150926_SundayH.pdf",
+        "retrieved": "2026-12-19"
+      },
+      {
+        "name": "E-wallet and fare discount poster (official MPMRCL PDF)",
+        "url": "https://mpmetrorail.com/uploads/media/E-Wallet_Fare_Discount.pdf",
+        "retrieved": "2026-12-19"
+      },
+      {
+        "name": "Current promotional offers announcement (official MPMRCL LinkedIn post)",
+        "url": "https://www.linkedin.com/posts/madhya-pradesh-metro-rail-corporation-limited_mpmetro-bhopalmetro-indoremetro-activity-7527933950720106496-nq3a",
+        "retrieved": "2026-12-19"
+      },
+      {
+        "name": "NCMC smart card launch announcement (official MPMRCL LinkedIn post)",
+        "url": "https://www.linkedin.com/posts/madhya-pradesh-metro-rail-corporation-limited_mpmetro-bhopalmetro-indoremetro-activity-7526603035645472769-auNA",
+        "retrieved": "2026-12-19"
+      },
+      {
+        "name": "NCMC issuance fee and recharge report (Free Press Journal)",
+        "url": "https://www.freepressjournal.in/bhopal/bhopal-indore-metro-to-launch-ncmc-smart-cards-from-november-12-passengers-to-get-25-fare-discount-check-price-recharge-details",
+        "retrieved": "2026-12-19"
+      },
+      {
+        "name": "Metro bus connectivity map (official MPMRCL PDF)",
+        "url": "https://www.mpmetrorail.com/uploads/media/Metro_Bus_Connectivity_map.pdf",
+        "retrieved": "2026-12-19"
+      },
+      {
+        "name": "Bhopal Metro inauguration and facilities press release (PIB)",
+        "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2207030&lang=1&reg=3",
+        "retrieved": "2026-12-19"
       },
       {
         "name": "About Bhopal Metro - Phase 1 lines (official MPMRCL page)",
         "url": "https://www.mpmetrorail.com/about-bhopal",
-        "retrieved": "2026-08-23"
+        "retrieved": "2026-12-19"
       },
       {
-        "name": "MPMRCL homepage - commercial run announcement (official MPMRCL page)",
+        "name": "MPMRCL homepage (official)",
         "url": "https://www.mpmetrorail.com/",
-        "retrieved": "2026-08-23"
+        "retrieved": "2026-12-19"
       }
     ]
   },
@@ -107,6 +137,11 @@
         "subhash nagar metro station",
         "sbng"
       ],
+      "bus_connectivity": {
+        "stop_name": "Old Subhash Nagar",
+        "distance_meters": 300,
+        "routes": ["B-35"]
+      },
       "hindi_source": "Official fare chart PDF"
     },
     {
@@ -122,6 +157,11 @@
         "kendriya vidyalaya metro station",
         "kvdy"
       ],
+      "bus_connectivity": {
+        "stop_name": "Paryawas Bhawan",
+        "distance_meters": 600,
+        "routes": ["B-37", "SR-5"]
+      },
       "hindi_source": "Official fare chart PDF"
     },
     {
@@ -138,6 +178,11 @@
         "board office",
         "boc"
       ],
+      "bus_connectivity": {
+        "stop_name": "Board Office Metro Station Chauraha",
+        "distance_meters": 80,
+        "routes": ["SR-2", "SR-5", "B-35", "B-36", "B-37", "TR4-B"]
+      },
       "hindi_source": "Official fare chart PDF"
     },
     {
@@ -154,6 +199,11 @@
         "m p nagar",
         "mpnr"
       ],
+      "bus_connectivity": {
+        "stop_name": "MP Nagar Zone 2 Metro Station",
+        "distance_meters": 50,
+        "routes": ["SR-2", "B-35", "B-36"]
+      },
       "hindi_source": "Official fare chart PDF"
     },
     {
@@ -167,8 +217,19 @@
       "aliases": [
         "rani kamalapati metro",
         "rani kamalapati metro station",
+        "rani kamlapati",
+        "rani kamlapati metro",
+        "rani kamlapati metro station",
         "rkps"
       ],
+      "connections": [
+        "Skywalk connection to Rani Kamalapati (RKMP) railway station"
+      ],
+      "bus_connectivity": {
+        "stop_name": "Rani Kamlapati Bus Stop",
+        "distance_meters": 300,
+        "routes": ["SR-2", "B-35", "B-36"]
+      },
       "hindi_source": "Official fare chart PDF"
     },
     {
@@ -184,6 +245,11 @@
         "drm office metro station",
         "drmo"
       ],
+      "bus_connectivity": {
+        "stop_name": "Habibganj Naka",
+        "distance_meters": 100,
+        "routes": ["TR4-B"]
+      },
       "hindi_source": "Official fare chart PDF"
     },
     {
@@ -199,6 +265,11 @@
         "alkapuri metro station",
         "alkr"
       ],
+      "bus_connectivity": {
+        "stop_name": "Alkapuri",
+        "distance_meters": 50,
+        "routes": ["SR-2"]
+      },
       "hindi_source": "Official fare chart PDF"
     },
     {
@@ -211,10 +282,19 @@
       "order_on_corridor": 8,
       "aliases": [
         "aiims bhopal",
+        "bhopal aiims",
         "aiims metro",
         "aiims metro station",
         "amsb"
       ],
+      "connections": [
+        "Direct foot overbridge to AIIMS campus"
+      ],
+      "bus_connectivity": {
+        "stop_name": "AIIMS",
+        "distance_meters": 100,
+        "routes": ["SR-2"]
+      },
       "hindi_source": "Official fare chart PDF"
     },
     {
@@ -339,21 +419,39 @@
       }
     },
     "notes": [
-      "Exact fares transcribed from the official MPMRCL Bhopal fare matrix PDF.",
-      "Diagonal entries are null because same-station journeys have no fare.",
-      "No fares exist yet for under-construction stations; none were invented."
+      "Exact off-diagonal fares are transcribed from the official MPMRCL Bhopal fare matrix PDF dated 31 August 2026.",
+      "The official fare matrix prints Rs 20 in every diagonal cell. This dataset stores the diagonal as null and rejects same-station fare queries because a journey from a station to itself is not sold.",
+      "No fares exist yet for under-construction stations; none were invented.",
+      "This matrix records base token fares. Current promotional discounts and NCMC rules are recorded separately under ticketing."
     ]
   },
 
   "schedule": {
     "timezone": "Asia/Kolkata",
-    "headway_minutes": 15,
     "weekday": {
+      "effective_from": "2026-11-16",
+      "frequency_note": "Every 20 minutes during peak hours and every 40 minutes during non-peak hours. Explicit terminal departure times include transition gaps and are authoritative.",
       "towards_aiims": {
         "from_station_id": "subhash_nagar",
         "to_station_id": "aiims",
-        "first_departure": "11:30",
+        "first_departure": "12:00",
         "last_departure": "19:00",
+        "terminal_departures": [
+          "12:00",
+          "12:20",
+          "12:40",
+          "13:20",
+          "14:00",
+          "14:40",
+          "15:20",
+          "16:00",
+          "16:40",
+          "17:20",
+          "18:00",
+          "18:20",
+          "18:40",
+          "19:00"
+        ],
         "offsets_minutes_from_terminal_departure": {
           "subhash_nagar": 0,
           "kendriya_vidyalaya": 4,
@@ -368,8 +466,24 @@
       "towards_subhash_nagar": {
         "from_station_id": "aiims",
         "to_station_id": "subhash_nagar",
-        "first_departure": "12:00",
+        "first_departure": "12:40",
         "last_departure": "19:30",
+        "terminal_departures": [
+          "12:40",
+          "13:20",
+          "14:00",
+          "14:40",
+          "15:20",
+          "16:00",
+          "16:40",
+          "17:20",
+          "17:40",
+          "18:00",
+          "18:30",
+          "18:50",
+          "19:10",
+          "19:30"
+        ],
         "offsets_minutes_from_terminal_departure": {
           "aiims": 0,
           "alkapuri": 4,
@@ -383,11 +497,48 @@
       }
     },
     "sunday_holiday": {
+      "effective_from": "2026-09-15",
+      "frequency_note": "Every 30 minutes early in service, then every 15 minutes. Explicit terminal departure times are authoritative.",
       "towards_aiims": {
         "from_station_id": "subhash_nagar",
         "to_station_id": "aiims",
         "first_departure": "11:30",
         "last_departure": "20:00",
+        "terminal_departures": [
+          "11:30",
+          "12:00",
+          "12:30",
+          "12:45",
+          "13:00",
+          "13:15",
+          "13:30",
+          "13:45",
+          "14:00",
+          "14:15",
+          "14:30",
+          "14:45",
+          "15:00",
+          "15:15",
+          "15:30",
+          "15:45",
+          "16:00",
+          "16:15",
+          "16:30",
+          "16:45",
+          "17:00",
+          "17:15",
+          "17:30",
+          "17:45",
+          "18:00",
+          "18:15",
+          "18:30",
+          "18:45",
+          "19:00",
+          "19:15",
+          "19:30",
+          "19:45",
+          "20:00"
+        ],
         "offsets_minutes_from_terminal_departure": {
           "subhash_nagar": 0,
           "kendriya_vidyalaya": 4,
@@ -404,6 +555,41 @@
         "to_station_id": "subhash_nagar",
         "first_departure": "12:00",
         "last_departure": "20:30",
+        "terminal_departures": [
+          "12:00",
+          "12:30",
+          "13:00",
+          "13:15",
+          "13:30",
+          "13:45",
+          "14:00",
+          "14:15",
+          "14:30",
+          "14:45",
+          "15:00",
+          "15:15",
+          "15:30",
+          "15:45",
+          "16:00",
+          "16:15",
+          "16:30",
+          "16:45",
+          "17:00",
+          "17:15",
+          "17:30",
+          "17:45",
+          "18:00",
+          "18:15",
+          "18:30",
+          "18:45",
+          "19:00",
+          "19:15",
+          "19:30",
+          "19:45",
+          "20:00",
+          "20:15",
+          "20:30"
+        ],
         "offsets_minutes_from_terminal_departure": {
           "aiims": 0,
           "alkapuri": 4,
@@ -418,9 +604,90 @@
     },
     "end_to_end_journey_minutes": {"towards_aiims": 23, "towards_subhash_nagar": 22},
     "notes": [
-      "Departures every 15 minutes in both directions on all published timetables.",
-      "The Sunday/Holiday timetable also applies to public holidays per MPMRCL; individual gazetted holidays are not enumerated in this dataset.",
-      "Weekday service currently starts at 11:30 AM per the official weekday timetable."
+      "Terminal departure times are explicit and are not generated from a single headway.",
+      "Weekday service first departs Subhash Nagar at 12:00 and AIIMS at 12:40, with last terminal departures at 19:00 and 19:30 respectively.",
+      "Sunday and holiday service first departs Subhash Nagar at 11:30 and AIIMS at 12:00, with last terminal departures at 20:00 and 20:30 respectively.",
+      "The Sunday/holiday timetable applies on Sundays and gazetted public holidays per MPMRCL; individual public holidays are not enumerated, so automatic day selection recognizes Sundays only."
     ]
+  },
+
+  "passenger_facilities": {
+    "station_facilities": [
+      "High-speed lifts and escalators",
+      "Wheelchair spaces and Divyangjan access",
+      "Platform screen doors",
+      "Emergency buttons",
+      "AI-enabled CCTV",
+      "Audio-visual passenger information"
+    ],
+    "train_features": [
+      "Air-conditioned coaches",
+      "Mobile charging facilities"
+    ],
+    "signalling": "Grade-4 signalling",
+    "notes": [
+      "Facilities are transcribed from the official PIB inauguration release dated 20 December 2025.",
+      "Parking availability is not included because it could not be verified from current MPMRCL sources."
+    ],
+    "source": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2207030&lang=1&reg=3"
+  },
+
+  "ticketing": {
+    "currency": "INR",
+    "promotional_offer": {
+      "status": "valid_through_2026-12-31",
+      "valid_from": "2026-11-16",
+      "valid_through": "2026-12-31",
+      "ticket_discounts": [
+        {
+          "ticket_type": "single_journey",
+          "discount_percent": 25,
+          "condition": "Additional discount on single journeys; not applicable to Rs 20 tickets."
+        },
+        {
+          "ticket_type": "return_ticket",
+          "discount_percent": 30
+        },
+        {
+          "ticket_type": "group_ticket",
+          "discount_percent": 35,
+          "minimum_passengers": 2
+        }
+      ],
+      "ewallet_recharge_bonuses": [
+        {"recharge_min_inr": 1, "recharge_max_inr": 199, "bonus_percent": 0},
+        {"recharge_min_inr": 200, "recharge_max_inr": 499, "bonus_percent": 8},
+        {"recharge_min_inr": 500, "recharge_max_inr": 999, "bonus_percent": 10},
+        {"recharge_min_inr": 1000, "recharge_max_inr": 1499, "bonus_percent": 12},
+        {"recharge_min_inr": 1500, "recharge_max_inr": 2000, "bonus_percent": 15}
+      ],
+      "notes": [
+        "MPMRCL's 16 November 2026 announcement says the offer is valid through 31 December 2026.",
+        "An older MPMRCL poster dated 31 August 2026 listed 5% return-journey and 10% group-ticket discounts and is superseded."
+      ]
+    },
+    "ncmc": {
+      "name": "National Common Mobility Card (NCMC)",
+      "status": "available",
+      "available_since": "2026-11-12",
+      "card_type": "Prepaid RuPay NCMC smart card",
+      "single_journey_discount_percent": 25,
+      "discount_condition": "Applicable to single journeys with a fare above Rs 20.",
+      "issuance_fee": {
+        "amount_inr": 50,
+        "refundable": false,
+        "verification_note": "Reported by Free Press Journal and other news outlets; confirm the fee at a metro station ticket counter."
+      },
+      "recharge_channels": [
+        "Metro station ticket counters",
+        "Ticket vending machines (TVMs)",
+        "MP Metro mobile app"
+      ],
+      "network_note": "Usable on NCMC-enabled metro networks across India, including Bhopal and Indore Metro.",
+      "notes": [
+        "The NCMC discount is separate from the promotional offer.",
+        "Minimum recharge amount, maximum card balance, card validity period, and discount-stacking rules are not confirmed in verified sources."
+      ]
+    }
   }
 }

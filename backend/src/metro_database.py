@@ -1,22 +1,28 @@
 """
 Metro data access layer for the Bhopal Metro voice agent.
 
-Loads and validates the curated dataset in backend/data/bhopal_metro.json,
-which is transcribed exclusively from official MPMRCL publications.
-No external API calls are made anywhere in this module.
+Reads the generated runtime database backend/data/bhopal_metro.db through a
+read-only SQLite connection. The canonical editable data lives in
+backend/data/bhopal_metro.json and must be imported with
+scripts/import_bhopal_metro.py; this module never writes the database.
 """
 
-import json
+from __future__ import annotations
+
 import re
+import sqlite3
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from difflib import get_close_matches
-from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "bhopal_metro.json"
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "bhopal_metro.db"
 
 DIRECTIONS = ("towards_aiims", "towards_subhash_nagar")
 DAY_TYPES = ("weekday", "sunday_holiday")
@@ -70,128 +76,108 @@ class Station:
     interchange: bool
     order_on_corridor: int | None
     note: str | None
+    connections: tuple[str, ...]
+    bus_connectivity: dict | None
 
 
 # ============================================================
-# LOADING AND VALIDATION
+# DATABASE ACCESS
 # ============================================================
 
 
-def _parse_hhmm(value: str) -> tuple[int, int]:
-    match = re.fullmatch(r"(\d{1,2}):(\d{2})", value.strip())
-    if not match:
-        raise DatasetValidationError(f"Invalid time value: {value!r}")
-    hour, minute = int(match.group(1)), int(match.group(2))
-    if hour > 23 or minute > 59:
-        raise DatasetValidationError(f"Time out of range: {value!r}")
-    return hour, minute
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
+    if not DB_PATH.exists():
+        raise MetroDataError(
+            f"Metro SQLite database not found at {DB_PATH}. "
+            "Create it with: uv run python scripts/import_bhopal_metro.py"
+        )
+    uri = f"{DB_PATH.resolve().as_uri()}?mode=ro"
+    connection = sqlite3.connect(uri, uri=True, timeout=5)
+    connection.row_factory = sqlite3.Row
+    try:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA busy_timeout = 5000")
+        connection.execute("PRAGMA query_only = ON")
+        yield connection
+    finally:
+        connection.close()
 
 
-def _validate(data: dict) -> None:
-    for key in ("meta", "operational_corridor", "stations", "fares", "schedule"):
-        if key not in data:
-            raise DatasetValidationError(f"Missing top-level key: {key}")
+def _current_dataset_version(
+    connection: sqlite3.Connection,
+) -> sqlite3.Row:
+    row = connection.execute(
+        """
+        SELECT dataset_version_id, dataset_name, json_version, currency,
+               timezone, last_verified, operator, disclaimer
+        FROM dataset_versions
+        WHERE is_current = 1
+        ORDER BY dataset_version_id DESC
+        LIMIT 1
+        """
+    ).fetchone()
+    if row is None:
+        raise MetroDataError("Metro database has no current dataset version")
+    return row
 
-    stations = {s["id"]: s for s in data["stations"]}
-    if len(stations) != len(data["stations"]):
-        raise DatasetValidationError("Duplicate station ids in dataset")
 
-    corridor_ids = data["operational_corridor"]["station_ids_in_order"]
-    if len(corridor_ids) != len(set(corridor_ids)):
-        raise DatasetValidationError("Duplicate ids in operational corridor")
-
-    operational_ids = [
-        sid for sid, s in stations.items() if s["status"] == "operational"
+def _note_list(
+    connection: sqlite3.Connection,
+    dataset_version_id: int,
+    entity_type: str,
+    entity_key: str,
+) -> list[str]:
+    return [
+        row["note_text"]
+        for row in connection.execute(
+            """
+            SELECT note_text FROM record_notes
+            WHERE dataset_version_id = ?
+              AND entity_type = ? AND entity_key = ?
+            ORDER BY note_order
+            """,
+            (dataset_version_id, entity_type, entity_key),
+        )
     ]
-    if set(corridor_ids) != set(operational_ids):
-        raise DatasetValidationError(
-            "Operational corridor stations must match operational-status stations"
-        )
-
-    orders = sorted(stations[sid]["order_on_corridor"] for sid in corridor_ids)
-    if orders != list(range(1, len(corridor_ids) + 1)):
-        raise DatasetValidationError(
-            "order_on_corridor must be a contiguous 1..N sequence"
-        )
-
-    matrix = data["fares"]["matrix"]
-    if set(matrix) != set(corridor_ids):
-        raise DatasetValidationError(
-            "Fare matrix rows must cover exactly the operational stations"
-        )
-    for origin, row in matrix.items():
-        if set(row) != set(corridor_ids):
-            raise DatasetValidationError(
-                f"Fare matrix row for {origin!r} has wrong destination set"
-            )
-        if row[origin] is not None:
-            raise DatasetValidationError(f"Diagonal fare for {origin!r} must be null")
-        for destination, fare in row.items():
-            if fare is not None and (not isinstance(fare, int) or fare <= 0):
-                raise DatasetValidationError(
-                    f"Invalid fare {fare!r} for {origin}->{destination}"
-                )
-            if fare is not None and matrix[destination][origin] != fare:
-                raise DatasetValidationError(
-                    f"Asymmetric fare: {origin}->{destination} vs reverse"
-                )
-
-    headway = data["schedule"]["headway_minutes"]
-    if headway < 1:
-        raise DatasetValidationError("Headway must be >= 1 minute")
-
-    corridor_order = {sid: idx for idx, sid in enumerate(corridor_ids)}
-    for day_type in DAY_TYPES:
-        day_schedule = data["schedule"][day_type]
-        for direction in DIRECTIONS:
-            entry = day_schedule.get(direction)
-            if entry is None:
-                raise DatasetValidationError(
-                    f"Missing schedule for {day_type}/{direction}"
-                )
-            start = _parse_hhmm(entry["first_departure"])
-            end = _parse_hhmm(entry["last_departure"])
-            if end < start:
-                raise DatasetValidationError(
-                    f"Schedule window inverted for {day_type}/{direction}"
-                )
-            offsets = entry["offsets_minutes_from_terminal_departure"]
-            if set(offsets) != set(corridor_ids):
-                raise DatasetValidationError(
-                    f"Offsets for {day_type}/{direction} do not cover "
-                    "exactly the corridor stations"
-                )
-            ordered = sorted(
-                offsets.items(),
-                key=lambda item: (
-                    corridor_order[item[0]]
-                    if direction == "towards_aiims"
-                    else -corridor_order[item[0]]
-                ),
-            )
-            values = [value for _, value in ordered]
-            if any(b <= a for a, b in zip(values, values[1:])):
-                raise DatasetValidationError(
-                    f"Offsets not strictly increasing along travel order "
-                    f"for {day_type}/{direction}"
-                )
 
 
-@lru_cache(maxsize=1)
-def _load_data() -> dict:
-    with open(DATA_PATH, encoding="utf-8") as handle:
-        data = json.load(handle)
-    _validate(data)
-    return data
+# ============================================================
+# PUBLIC METADATA
+# ============================================================
 
 
 def dataset_meta() -> dict:
     """Return dataset metadata including sources and last_verified date."""
-    return _load_data()["meta"]
-
-
-def _stations_by_id() -> dict[str, dict]:
-    return {s["id"]: s for s in _load_data()["stations"]}
+    with _connect() as connection:
+        version = _current_dataset_version(connection)
+        sources = connection.execute(
+            """
+            SELECT s.url, dvs.name_published, dvs.retrieved_on
+            FROM dataset_version_sources dvs
+            JOIN sources s ON s.source_id = dvs.source_id
+            WHERE dvs.dataset_version_id = ?
+            ORDER BY dvs.source_order
+            """,
+            (version["dataset_version_id"],),
+        ).fetchall()
+        return {
+            "dataset": version["dataset_name"],
+            "version": version["json_version"],
+            "currency": version["currency"],
+            "timezone": version["timezone"],
+            "last_verified": version["last_verified"],
+            "operator": version["operator"],
+            "disclaimer": version["disclaimer"],
+            "sources": [
+                {
+                    "name": source["name_published"],
+                    "url": source["url"],
+                    "retrieved": source["retrieved_on"],
+                }
+                for source in sources
+            ],
+        }
 
 
 # ============================================================
@@ -208,19 +194,91 @@ def _normalize(text: str) -> str:
     return " ".join(tokens) if tokens else text.casefold().strip()
 
 
-@lru_cache(maxsize=1)
-def _alias_lookup() -> tuple[dict[str, str], tuple[str, ...]]:
+def _alias_lookup(
+    connection: sqlite3.Connection,
+) -> tuple[dict[str, str], tuple[str, ...]]:
     exact: dict[str, str] = {}
-    for raw in _load_data()["stations"]:
-        candidates = [raw["id"].replace("_", " "), raw["name_en"]]
-        candidates.append(raw["code"] or "")
-        candidates.append(raw["name_hi"] or "")
-        candidates.extend(raw.get("aliases", []))
+    stations = connection.execute(
+        """
+        SELECT station_id, code, name_en, name_hi
+        FROM stations
+        WHERE is_current = 1
+        ORDER BY display_order, station_id
+        """
+    ).fetchall()
+    for raw in stations:
+        station_id = raw["station_id"]
+        aliases = [
+            row["alias_text"]
+            for row in connection.execute(
+                """
+                SELECT alias_text FROM station_aliases
+                WHERE station_id = ? ORDER BY alias_order
+                """,
+                (station_id,),
+            )
+        ]
+        candidates = [
+            station_id.replace("_", " "),
+            raw["name_en"],
+            raw["code"] or "",
+            raw["name_hi"] or "",
+            *aliases,
+        ]
         for candidate in candidates:
             normalized = _normalize(candidate)
             if normalized:
-                exact.setdefault(normalized, raw["id"])
+                exact.setdefault(normalized, station_id)
     return exact, tuple(exact.keys())
+
+
+def _build_station(
+    connection: sqlite3.Connection,
+    row: sqlite3.Row,
+) -> Station:
+    station_id = row["station_id"]
+    connections = tuple(
+        item["connection_text"]
+        for item in connection.execute(
+            """
+            SELECT connection_text FROM station_connections
+            WHERE station_id = ? ORDER BY connection_order
+            """,
+            (station_id,),
+        )
+    )
+    bus_row = connection.execute(
+        "SELECT stop_name, distance_meters FROM bus_connectivity WHERE station_id = ?",
+        (station_id,),
+    ).fetchone()
+    bus_connectivity = None
+    if bus_row is not None:
+        bus_connectivity = {
+            "stop_name": bus_row["stop_name"],
+            "distance_meters": int(bus_row["distance_meters"]),
+            "routes": [
+                item["route_code"]
+                for item in connection.execute(
+                    """
+                    SELECT route_code FROM bus_connectivity_routes
+                    WHERE station_id = ? ORDER BY route_order
+                    """,
+                    (station_id,),
+                )
+            ],
+        }
+    return Station(
+        id=station_id,
+        code=row["code"],
+        name_en=row["name_en"],
+        name_hi=row["name_hi"],
+        status=row["status"],
+        interchange=bool(row["interchange"]),
+        order_on_corridor=row["order_on_corridor"],
+        note=row["note"],
+        connections=connections,
+        bus_connectivity=bus_connectivity,
+    )
 
 
 def resolve_station(query: str) -> Station | None:
@@ -229,27 +287,26 @@ def resolve_station(query: str) -> Station | None:
     "AMSB", "MP Nagar", "एमपी नगर", ...) to a Station, or None.
     """
     normalized = _normalize(query)
-    exact_index, fuzzy_pool = _alias_lookup()
-    station_id = exact_index.get(normalized)
-    if station_id is None:
-        matches = get_close_matches(normalized, fuzzy_pool, n=1, cutoff=0.8)
-        station_id = exact_index.get(matches[0]) if matches else None
-    if station_id is None:
-        return None
-    return _to_station(_stations_by_id()[station_id])
-
-
-def _to_station(raw: dict) -> Station:
-    return Station(
-        id=raw["id"],
-        code=raw["code"],
-        name_en=raw["name_en"],
-        name_hi=raw["name_hi"],
-        status=raw["status"],
-        interchange=raw["interchange"],
-        order_on_corridor=raw.get("order_on_corridor"),
-        note=raw.get("note"),
-    )
+    with _connect() as connection:
+        exact_index, fuzzy_pool = _alias_lookup(connection)
+        station_id = exact_index.get(normalized)
+        if station_id is None:
+            matches = get_close_matches(normalized, fuzzy_pool, n=1, cutoff=0.8)
+            station_id = exact_index.get(matches[0]) if matches else None
+        if station_id is None:
+            return None
+        row = connection.execute(
+            """
+            SELECT station_id, code, name_en, name_hi, status, interchange,
+                   order_on_corridor, note
+            FROM stations
+            WHERE station_id = ? AND is_current = 1
+            """,
+            (station_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return _build_station(connection, row)
 
 
 def _resolve_or_raise(query: str) -> Station:
@@ -272,18 +329,29 @@ def is_station_operational(station: str) -> bool:
 
 def list_operational_stations() -> list[dict]:
     """Operational stations in corridor order."""
-    corridor = _load_data()["operational_corridor"]
-    by_id = _stations_by_id()
-    return [
-        {
-            "id": sid,
-            "code": by_id[sid]["code"],
-            "name_en": by_id[sid]["name_en"],
-            "name_hi": by_id[sid]["name_hi"],
-            "order_on_corridor": by_id[sid]["order_on_corridor"],
-        }
-        for sid in corridor["station_ids_in_order"]
-    ]
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT s.station_id, s.code, s.name_en, s.name_hi,
+                   s.order_on_corridor
+            FROM routes r
+            JOIN route_stops rs ON rs.route_id = r.route_id
+            JOIN stations s ON s.station_id = rs.station_id
+            WHERE r.is_current = 1 AND r.route_kind = 'corridor'
+              AND s.is_current = 1
+            ORDER BY rs.stop_order
+            """
+        ).fetchall()
+        return [
+            {
+                "id": row["station_id"],
+                "code": row["code"],
+                "name_en": row["name_en"],
+                "name_hi": row["name_hi"],
+                "order_on_corridor": row["order_on_corridor"],
+            }
+            for row in rows
+        ]
 
 
 def get_station_info(station: str) -> dict:
@@ -291,6 +359,47 @@ def get_station_info(station: str) -> dict:
     resolved = _resolve_or_raise(station)
     if resolved.status != "operational":
         raise StationNotOperationalError(resolved.name_en, resolved.status)
+    with _connect() as connection:
+        version = _current_dataset_version(connection)
+        station_facilities = [
+            row["facility_name"]
+            for row in connection.execute(
+                """
+                SELECT f.facility_name
+                FROM facilities f
+                JOIN facility_stations fs
+                  ON fs.facility_id = f.facility_id
+                WHERE f.is_current = 1 AND f.facility_kind = 'station'
+                  AND fs.station_id = ?
+                ORDER BY f.display_order, f.facility_id
+                """,
+                (resolved.id,),
+            )
+        ]
+        train_features = [
+            row["facility_name"]
+            for row in connection.execute(
+                """
+                SELECT facility_name FROM facilities
+                WHERE is_current = 1 AND facility_kind = 'train'
+                ORDER BY display_order, facility_id
+                """
+            )
+        ]
+        signalling_row = connection.execute(
+            """
+            SELECT facility_name FROM facilities
+            WHERE is_current = 1 AND facility_kind = 'system'
+            ORDER BY display_order, facility_id
+            LIMIT 1
+            """
+        ).fetchone()
+        notes = _note_list(
+            connection,
+            version["dataset_version_id"],
+            "passenger_facilities",
+            "passenger_facilities",
+        )
     return {
         "id": resolved.id,
         "code": resolved.code,
@@ -299,6 +408,16 @@ def get_station_info(station: str) -> dict:
         "status": resolved.status,
         "interchange": resolved.interchange,
         "order_on_corridor": resolved.order_on_corridor,
+        "connections": list(resolved.connections),
+        "bus_connectivity": deepcopy(resolved.bus_connectivity),
+        "corridor_facilities": {
+            "station_facilities": station_facilities,
+            "train_features": train_features,
+            "signalling": (
+                signalling_row["facility_name"] if signalling_row is not None else None
+            ),
+            "notes": notes,
+        },
     }
 
 
@@ -313,31 +432,273 @@ def get_fare(origin: str, destination: str) -> int:
         raise MetroDataError(
             f"Origin and destination are the same station ({origin_station.name_en})"
         )
-    fare = _load_data()["fares"]["matrix"][origin_station.id][destination_station.id]
-    assert fare is not None
-    return fare
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT f.amount_inr
+            FROM fares f
+            JOIN fare_tables t ON t.fare_table_id = f.fare_table_id
+            WHERE t.is_current = 1
+              AND f.origin_station_id = ?
+              AND f.destination_station_id = ?
+            ORDER BY t.fare_table_id DESC
+            LIMIT 1
+            """,
+            (origin_station.id, destination_station.id),
+        ).fetchone()
+    if row is None or row["amount_inr"] is None:
+        raise MetroDataError(
+            f"No fare found from {origin_station.name_en} to "
+            f"{destination_station.name_en}"
+        )
+    return int(row["amount_inr"])
+
+
+def _effective_offer_status(
+    status: str,
+    valid_from: str,
+    valid_through: str,
+    today: date,
+) -> str:
+    if today < date.fromisoformat(valid_from):
+        return "not_yet_effective"
+    if today > date.fromisoformat(valid_through):
+        return "expired"
+    return status
+
+
+def _effective_ncmc_status(
+    status: str,
+    available_since: str,
+    available_until: str | None,
+    today: date,
+) -> str:
+    if today < date.fromisoformat(available_since):
+        return "not_yet_available"
+    if available_until is not None and today > date.fromisoformat(available_until):
+        return "expired"
+    return status
+
+
+def get_ticketing_info() -> dict:
+    """Verified promotional discounts and NCMC card information."""
+    today = bhopal_now().astimezone(_TZ).date()
+    with _connect() as connection:
+        version = _current_dataset_version(connection)
+        offer_row = connection.execute(
+            """
+            SELECT offer_id, status, valid_from, valid_through
+            FROM promotional_offers
+            WHERE is_current = 1
+            ORDER BY offer_id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        if offer_row is None:
+            raise MetroDataError("Metro database has no current promotional offer")
+        discounts = [
+            {
+                "ticket_type": row["ticket_type"],
+                "discount_percent": row["discount_percent"],
+                **(
+                    {"condition": row["condition_text"]}
+                    if row["condition_text"] is not None
+                    else {}
+                ),
+                **(
+                    {"minimum_passengers": row["minimum_passengers"]}
+                    if row["minimum_passengers"] is not None
+                    else {}
+                ),
+            }
+            for row in connection.execute(
+                """
+                SELECT ticket_type, discount_percent, condition_text,
+                       minimum_passengers
+                FROM ticket_discounts
+                WHERE offer_id = ?
+                ORDER BY display_order
+                """,
+                (offer_row["offer_id"],),
+            )
+        ]
+        bonuses = [
+            {
+                "recharge_min_inr": row["recharge_min_inr"],
+                "recharge_max_inr": row["recharge_max_inr"],
+                "bonus_percent": row["bonus_percent"],
+            }
+            for row in connection.execute(
+                """
+                SELECT recharge_min_inr, recharge_max_inr, bonus_percent
+                FROM ewallet_recharge_bonuses
+                WHERE offer_id = ?
+                ORDER BY display_order
+                """,
+                (offer_row["offer_id"],),
+            )
+        ]
+        offer_notes = _note_list(
+            connection,
+            version["dataset_version_id"],
+            "promotional_offer",
+            "promotional_offer",
+        )
+        offer = {
+            "status": _effective_offer_status(
+                offer_row["status"],
+                offer_row["valid_from"],
+                offer_row["valid_through"],
+                today,
+            ),
+            "valid_from": offer_row["valid_from"],
+            "valid_through": offer_row["valid_through"],
+            "ticket_discounts": discounts,
+            "ewallet_recharge_bonuses": bonuses,
+            "notes": offer_notes,
+        }
+
+        ncmc_row = connection.execute(
+            """
+            SELECT ncmc_rule_id, name, status, available_since,
+                   available_until, card_type,
+                   single_journey_discount_percent, discount_condition,
+                   issuance_fee_inr, issuance_fee_refundable,
+                   issuance_verification_note, network_note
+            FROM ncmc_rules
+            WHERE is_current = 1
+            ORDER BY ncmc_rule_id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        if ncmc_row is None:
+            raise MetroDataError("Metro database has no current NCMC rule")
+        channels = [
+            row["channel_name"]
+            for row in connection.execute(
+                """
+                SELECT channel_name FROM ncmc_recharge_channels
+                WHERE ncmc_rule_id = ?
+                ORDER BY display_order
+                """,
+                (ncmc_row["ncmc_rule_id"],),
+            )
+        ]
+        ncmc_notes = _note_list(
+            connection,
+            version["dataset_version_id"],
+            "ncmc",
+            "ncmc",
+        )
+        ncmc = {
+            "name": ncmc_row["name"],
+            "status": _effective_ncmc_status(
+                ncmc_row["status"],
+                ncmc_row["available_since"],
+                ncmc_row["available_until"],
+                today,
+            ),
+            "available_since": ncmc_row["available_since"],
+            **(
+                {"available_until": ncmc_row["available_until"]}
+                if ncmc_row["available_until"] is not None
+                else {}
+            ),
+            "card_type": ncmc_row["card_type"],
+            "single_journey_discount_percent": ncmc_row[
+                "single_journey_discount_percent"
+            ],
+            "discount_condition": ncmc_row["discount_condition"],
+            "issuance_fee": {
+                "amount_inr": ncmc_row["issuance_fee_inr"],
+                "refundable": bool(ncmc_row["issuance_fee_refundable"]),
+                "verification_note": ncmc_row["issuance_verification_note"],
+            },
+            "recharge_channels": channels,
+            "network_note": ncmc_row["network_note"],
+            "notes": ncmc_notes,
+        }
+    return deepcopy(
+        {
+            "currency": version["currency"],
+            "promotional_offer": offer,
+            "ncmc": ncmc,
+        }
+    )
 
 
 def get_schedule() -> dict:
     """Structured summary of published timetables."""
-    schedule = _load_data()["schedule"]
-    summary: dict = {
-        "timezone": schedule["timezone"],
-        "headway_minutes": schedule["headway_minutes"],
-        "end_to_end_journey_minutes": schedule["end_to_end_journey_minutes"],
-        "notes": schedule["notes"],
-    }
-    for day_type in DAY_TYPES:
-        summary[day_type] = {
-            direction: {
-                "from": entry["from_station_id"],
-                "to": entry["to_station_id"],
-                "first_departure": entry["first_departure"],
-                "last_departure": entry["last_departure"],
+    with _connect() as connection:
+        version = _current_dataset_version(connection)
+        notes = _note_list(
+            connection,
+            version["dataset_version_id"],
+            "schedule",
+            "schedule",
+        )
+        end_to_end: dict[str, int] = {}
+        day_blocks: dict[str, dict] = {}
+        timezone_name: str | None = None
+        for day_type in DAY_TYPES:
+            timetable = connection.execute(
+                """
+                SELECT timetable_id, timezone, effective_from, frequency_note
+                FROM timetables
+                WHERE is_current = 1 AND day_type = ?
+                ORDER BY timetable_id DESC
+                LIMIT 1
+                """,
+                (day_type,),
+            ).fetchone()
+            if timetable is None:
+                raise MetroDataError(f"No current {day_type} timetable in database")
+            timezone_name = timetable["timezone"]
+            day_summary: dict = {
+                "effective_from": timetable["effective_from"],
+                "frequency_note": timetable["frequency_note"],
             }
-            for direction, entry in schedule[day_type].items()
+            for direction in DIRECTIONS:
+                entry = connection.execute(
+                    """
+                    SELECT timetable_direction_id, from_station_id,
+                           to_station_id, first_departure, last_departure,
+                           journey_minutes
+                    FROM timetable_directions
+                    WHERE timetable_id = ? AND direction_code = ?
+                    """,
+                    (timetable["timetable_id"], direction),
+                ).fetchone()
+                if entry is None:
+                    raise MetroDataError(
+                        f"Missing {direction} timetable for {day_type}"
+                    )
+                departures = [
+                    row["departure_time"]
+                    for row in connection.execute(
+                        """
+                        SELECT departure_time FROM departures
+                        WHERE timetable_direction_id = ?
+                        ORDER BY departure_order
+                        """,
+                        (entry["timetable_direction_id"],),
+                    )
+                ]
+                end_to_end[direction] = entry["journey_minutes"]
+                day_summary[direction] = {
+                    "from": entry["from_station_id"],
+                    "to": entry["to_station_id"],
+                    "first_departure": entry["first_departure"],
+                    "last_departure": entry["last_departure"],
+                    "terminal_departures": departures,
+                }
+            day_blocks[day_type] = day_summary
+        return {
+            "timezone": timezone_name,
+            "end_to_end_journey_minutes": end_to_end,
+            "notes": notes,
+            **day_blocks,
         }
-    return summary
 
 
 def bhopal_now() -> datetime:
@@ -380,20 +741,21 @@ def _pick_day_type(day_type: str | None, now: datetime) -> tuple[str, str]:
     return day_type, "provided"
 
 
-def _departures_for_window(
-    first: tuple[int, int],
-    last: tuple[int, int],
-    headway_minutes: int,
-) -> list[timedelta]:
-    start = timedelta(hours=first[0], minutes=first[1])
-    end = timedelta(hours=last[0], minutes=last[1])
-    step = timedelta(minutes=headway_minutes)
-    times: list[timedelta] = []
-    terminal_time = start
-    while terminal_time <= end:
-        times.append(terminal_time)
-        terminal_time += step
-    return times
+def _parse_hhmm(value: str) -> tuple[int, int]:
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})", value.strip())
+    if not match:
+        raise DatasetValidationError(f"Invalid time value: {value!r}")
+    hour, minute = int(match.group(1)), int(match.group(2))
+    if hour > 23 or minute > 59:
+        raise DatasetValidationError(f"Time out of range: {value!r}")
+    return hour, minute
+
+
+def _parse_departures(values: list[str]) -> list[timedelta]:
+    return [
+        timedelta(hours=hour, minutes=minute)
+        for hour, minute in (_parse_hhmm(value) for value in values)
+    ]
 
 
 def _format_clock(offset: timedelta) -> str:
@@ -401,6 +763,47 @@ def _format_clock(offset: timedelta) -> str:
     hours, remainder = divmod(total_seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
+def _schedule_direction(
+    connection: sqlite3.Connection,
+    day_type: str,
+    direction: str,
+) -> sqlite3.Row:
+    entry = connection.execute(
+        """
+        SELECT td.timetable_direction_id, td.from_station_id,
+               td.to_station_id, td.first_departure, td.last_departure,
+               td.journey_minutes
+        FROM timetable_directions td
+        JOIN timetables t ON t.timetable_id = td.timetable_id
+        WHERE t.is_current = 1 AND t.day_type = ?
+          AND td.direction_code = ?
+        ORDER BY t.timetable_id DESC
+        LIMIT 1
+        """,
+        (day_type, direction),
+    ).fetchone()
+    if entry is None:
+        raise MetroDataError(f"No current {day_type}/{direction} timetable")
+    return entry
+
+
+def _departures_for(
+    connection: sqlite3.Connection,
+    timetable_direction_id: int,
+) -> list[str]:
+    return [
+        row["departure_time"]
+        for row in connection.execute(
+            """
+            SELECT departure_time FROM departures
+            WHERE timetable_direction_id = ?
+            ORDER BY departure_order
+            """,
+            (timetable_direction_id,),
+        )
+    ]
 
 
 def get_next_departure(
@@ -421,19 +824,29 @@ def get_next_departure(
     current = now.astimezone(_TZ) if now else bhopal_now()
     effective_day_type, day_type_source = _pick_day_type(day_type, current)
 
-    schedule = _load_data()["schedule"]
-    entry = schedule[effective_day_type][direction_key]
-    station_offset = timedelta(
-        minutes=entry["offsets_minutes_from_terminal_departure"][resolved.id]
-    )
-    total_journey = timedelta(
-        minutes=schedule["end_to_end_journey_minutes"][direction_key]
-    )
-    terminal_departures = _departures_for_window(
-        _parse_hhmm(entry["first_departure"]),
-        _parse_hhmm(entry["last_departure"]),
-        schedule["headway_minutes"],
-    )
+    with _connect() as connection:
+        entry = _schedule_direction(connection, effective_day_type, direction_key)
+        offset_row = connection.execute(
+            """
+            SELECT offset_minutes FROM timetable_station_offsets
+            WHERE timetable_direction_id = ? AND station_id = ?
+            """,
+            (entry["timetable_direction_id"], resolved.id),
+        ).fetchone()
+        if offset_row is None:
+            raise MetroDataError(
+                f"No timetable offset for {resolved.name_en} "
+                f"on {effective_day_type}/{direction_key}"
+            )
+        station_offset = timedelta(minutes=float(offset_row["offset_minutes"]))
+        total_journey = timedelta(minutes=int(entry["journey_minutes"]))
+        terminal_departures = _parse_departures(
+            _departures_for(connection, entry["timetable_direction_id"])
+        )
+        next_day = current + timedelta(days=1)
+        next_day_type = "sunday_holiday" if next_day.weekday() == 6 else "weekday"
+        next_entry = _schedule_direction(connection, next_day_type, direction_key)
+
     departures_at_station = [
         terminal_time + station_offset for terminal_time in terminal_departures
     ]
@@ -467,9 +880,7 @@ def get_next_departure(
     terminal_name = entry["to_station_id"].replace("_", " ").title()
 
     if not upcoming:
-        next_day = current + timedelta(days=1)
-        next_day_type = "sunday_holiday" if next_day.weekday() == 6 else "weekday"
-        next_first = schedule[next_day_type][direction_key]["first_departure"]
+        next_first = next_entry["first_departure"]
         result.update(
             {
                 "next_departure": None,
@@ -478,8 +889,9 @@ def get_next_departure(
                     f"No more departures today from {resolved.name_en} "
                     f"{direction_key.replace('_', ' ')} (last one was at "
                     f"{_format_clock(departures_at_station[-1])}). The "
-                    f"first departure on the next {next_day_type.replace('_', ' ')} "
-                    f"service day is at {next_first}."
+                    f"first departure on the next "
+                    f"{next_day_type.replace('_', ' ')} service day is at "
+                    f"{next_first}."
                 ),
             }
         )

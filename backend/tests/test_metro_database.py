@@ -17,6 +17,15 @@ from metro_database import (
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _use_imported_metro_database(imported_metro_database):
+    original_path = mdb.DB_PATH
+    mdb.DB_PATH = imported_metro_database
+    yield
+    mdb.DB_PATH = original_path
+
+
 EXPECTED_OPERATIONAL_CODES = [
     "SBNG",
     "KVDY",
@@ -36,7 +45,15 @@ EXPECTED_OPERATIONAL_CODES = [
 
 @pytest.mark.parametrize(
     "query",
-    ["AIIMS", "aiims", "AIIMS Metro", "AIIMS Bhopal", "AMSB", "एम्स"],
+    [
+        "AIIMS",
+        "aiims",
+        "AIIMS Metro",
+        "AIIMS Bhopal",
+        "Bhopal AIIMS",
+        "AMSB",
+        "एम्स",
+    ],
 )
 def test_lookup_aiims_variants(query):
     assert mdb.resolve_station(query).id == "aiims"
@@ -134,23 +151,67 @@ def test_fare_same_station_rejected():
 
 def test_schedule_weekday():
     schedule = mdb.get_schedule()
-    assert schedule["headway_minutes"] == 15
+    assert "headway_minutes" not in schedule
     weekday = schedule["weekday"]
-    assert weekday["towards_aiims"]["first_departure"] == "11:30"
-    assert weekday["towards_aiims"]["last_departure"] == "19:00"
-    assert weekday["towards_aiims"]["from"] == "subhash_nagar"
-    assert weekday["towards_subhash_nagar"]["first_departure"] == "12:00"
-    assert weekday["towards_subhash_nagar"]["last_departure"] == "19:30"
-    assert weekday["towards_subhash_nagar"]["to"] == "subhash_nagar"
+    assert weekday["effective_from"] == "2026-11-16"
+    assert "20 minutes" in weekday["frequency_note"]
+    up = weekday["towards_aiims"]
+    down = weekday["towards_subhash_nagar"]
+    assert up["first_departure"] == "12:00"
+    assert up["last_departure"] == "19:00"
+    assert up["from"] == "subhash_nagar"
+    assert up["terminal_departures"] == [
+        "12:00",
+        "12:20",
+        "12:40",
+        "13:20",
+        "14:00",
+        "14:40",
+        "15:20",
+        "16:00",
+        "16:40",
+        "17:20",
+        "18:00",
+        "18:20",
+        "18:40",
+        "19:00",
+    ]
+    assert down["first_departure"] == "12:40"
+    assert down["last_departure"] == "19:30"
+    assert down["to"] == "subhash_nagar"
+    assert down["terminal_departures"] == [
+        "12:40",
+        "13:20",
+        "14:00",
+        "14:40",
+        "15:20",
+        "16:00",
+        "16:40",
+        "17:20",
+        "17:40",
+        "18:00",
+        "18:30",
+        "18:50",
+        "19:10",
+        "19:30",
+    ]
 
 
 def test_schedule_sunday_holiday():
     schedule = mdb.get_schedule()
     sunday = schedule["sunday_holiday"]
-    assert sunday["towards_aiims"]["first_departure"] == "11:30"
-    assert sunday["towards_aiims"]["last_departure"] == "20:00"
-    assert sunday["towards_subhash_nagar"]["first_departure"] == "12:00"
-    assert sunday["towards_subhash_nagar"]["last_departure"] == "20:30"
+    assert sunday["effective_from"] == "2026-09-15"
+    assert "30 minutes" in sunday["frequency_note"]
+    up = sunday["towards_aiims"]
+    down = sunday["towards_subhash_nagar"]
+    assert up["first_departure"] == "11:30"
+    assert up["last_departure"] == "20:00"
+    assert down["first_departure"] == "12:00"
+    assert down["last_departure"] == "20:30"
+    assert len(up["terminal_departures"]) == 33
+    assert len(down["terminal_departures"]) == 33
+    assert up["terminal_departures"][3] == "12:45"
+    assert down["terminal_departures"][3] == "13:15"
     assert schedule["end_to_end_journey_minutes"]["towards_aiims"] == 23
     assert schedule["end_to_end_journey_minutes"]["towards_subhash_nagar"] == 22
 
@@ -171,9 +232,9 @@ def test_next_departure_from_terminal_weekday():
         day_type="weekday",
         now=_at(12, 5),
     )
-    assert result["next_departure"]["departs_at"] == "12:15:00"
-    assert result["following_departure"]["departs_at"] == "12:30:00"
-    assert result["next_departure"]["arrives_terminal_at"] == "12:37:00"
+    assert result["next_departure"]["departs_at"] == "12:40:00"
+    assert result["following_departure"]["departs_at"] == "13:20:00"
+    assert result["next_departure"]["arrives_terminal_at"] == "13:02:00"
     assert result["destination_terminal"] == "Subhash Nagar"
 
 
@@ -184,8 +245,28 @@ def test_next_departure_mid_corridor_offset_applied():
         day_type="weekday",
         now=_at(11, 31),
     )
-    assert result["next_departure"]["departs_at"] == "11:40:00"
-    assert result["next_departure"]["arrives_terminal_at"] == "11:53:00"
+    assert result["next_departure"]["departs_at"] == "12:10:00"
+    assert result["next_departure"]["arrives_terminal_at"] == "12:23:00"
+
+
+def test_next_departure_respects_explicit_weekday_gaps():
+    result = mdb.get_next_departure(
+        "AIIMS",
+        "towards_subhash_nagar",
+        day_type="weekday",
+        now=_at(18, 5),
+    )
+    assert result["next_departure"]["departs_at"] == "18:30:00"
+    assert result["following_departure"]["departs_at"] == "18:50:00"
+
+
+def test_next_departure_sunday_transition():
+    sunday = datetime(2026, 8, 23, 12, 31, tzinfo=IST)
+    result = mdb.get_next_departure("Subhash Nagar", "towards_aiims", now=sunday)
+    assert result["day_type"] == "sunday_holiday"
+    assert result["next_departure"]["departs_at"] == "12:45:00"
+    assert result["next_departure"]["arrives_terminal_at"] == "13:08:00"
+    assert result["following_departure"]["departs_at"] == "13:00:00"
 
 
 def test_next_departure_auto_day_type():
@@ -193,10 +274,12 @@ def test_next_departure_auto_day_type():
     result = mdb.get_next_departure("AIIMS", "towards_subhash_nagar", now=sunday_noon)
     assert result["day_type"] == "sunday_holiday"
     assert result["day_type_source"] == "auto"
+    assert result["next_departure"]["departs_at"] == "12:00:00"
 
     monday_noon = datetime(2026, 8, 24, 12, 0, tzinfo=IST)
     result = mdb.get_next_departure("AIIMS", "towards_subhash_nagar", now=monday_noon)
     assert result["day_type"] == "weekday"
+    assert result["next_departure"]["departs_at"] == "12:40:00"
 
 
 def test_next_departure_after_last_train():
@@ -208,7 +291,8 @@ def test_next_departure_after_last_train():
     )
     assert result["next_departure"] is None
     assert "No more departures today" in result["message"]
-    assert "12:00" in result["message"]
+    assert "19:30:00" in result["message"]
+    assert "12:40" in result["message"]
 
 
 def test_next_departure_direction_aliases():
@@ -233,16 +317,103 @@ def test_next_departure_direction_aliases():
 
 def test_dataset_provenance_metadata():
     meta = mdb.dataset_meta()
-    assert meta["last_verified"] == "2026-08-23"
+    assert meta["last_verified"] == "2026-12-19"
     source_urls = " ".join(s["url"] for s in meta["sources"])
     assert "mpmetrorail.com" in source_urls
-    assert len(meta["sources"]) >= 5
+    assert "1d7d04eac784ab2362968ca60186c8d8.pdf" in source_urls
+    assert "Timetable_wef_150926_SundayH.pdf" in source_urls
+    assert "E-Wallet_Fare_Discount.pdf" in source_urls
+    assert "Metro_Bus_Connectivity_map.pdf" in source_urls
+    assert "pib.gov.in" in source_urls
+    assert len(meta["sources"]) >= 10
 
 
 def test_only_operational_stations_have_fares():
     raw = json.loads(Path(mdb.DATA_PATH).read_text(encoding="utf-8"))
     operational_ids = {s["id"] for s in raw["stations"] if s["status"] == "operational"}
     assert set(raw["fares"]["matrix"]) == operational_ids
+
+
+# ============================================================
+# STATION DETAILS, FACILITIES, AND TICKETING
+# ============================================================
+
+
+def test_station_info_connectivity_and_facilities():
+    rani = mdb.get_station_info("Rani Kamlapati")
+    assert rani["id"] == "rani_kamalapati"
+    assert rani["connections"] == [
+        "Skywalk connection to Rani Kamalapati (RKMP) railway station"
+    ]
+    assert rani["bus_connectivity"] == {
+        "stop_name": "Rani Kamlapati Bus Stop",
+        "distance_meters": 300,
+        "routes": ["SR-2", "B-35", "B-36"],
+    }
+
+    aiims = mdb.get_station_info("AIIMS")
+    assert aiims["connections"] == ["Direct foot overbridge to AIIMS campus"]
+    assert aiims["bus_connectivity"] == {
+        "stop_name": "AIIMS",
+        "distance_meters": 100,
+        "routes": ["SR-2"],
+    }
+    facilities = aiims["corridor_facilities"]
+    assert "Wheelchair spaces and Divyangjan access" in facilities["station_facilities"]
+    assert "Mobile charging facilities" in facilities["train_features"]
+    assert any(
+        "Parking availability is not included" in note for note in facilities["notes"]
+    )
+
+
+def test_all_operational_stations_have_bus_connectivity():
+    for station in mdb.list_operational_stations():
+        info = mdb.get_station_info(station["id"])
+        bus = info["bus_connectivity"]
+        assert bus["stop_name"]
+        assert bus["distance_meters"] >= 0
+        assert bus["routes"]
+
+
+def test_ticketing_info_discounts_and_ncmc():
+    info = mdb.get_ticketing_info()
+    offer = info["promotional_offer"]
+    assert offer["valid_from"] == "2026-11-16"
+    assert offer["valid_through"] == "2026-12-31"
+    discounts = {item["ticket_type"]: item for item in offer["ticket_discounts"]}
+    assert discounts["single_journey"]["discount_percent"] == 25
+    assert "Rs 20" in discounts["single_journey"]["condition"]
+    assert discounts["return_ticket"]["discount_percent"] == 30
+    assert discounts["group_ticket"]["discount_percent"] == 35
+    assert discounts["group_ticket"]["minimum_passengers"] == 2
+    bonuses = {
+        (tier["recharge_min_inr"], tier["recharge_max_inr"]): tier["bonus_percent"]
+        for tier in offer["ewallet_recharge_bonuses"]
+    }
+    assert bonuses == {
+        (1, 199): 0,
+        (200, 499): 8,
+        (500, 999): 10,
+        (1000, 1499): 12,
+        (1500, 2000): 15,
+    }
+
+    ncmc = info["ncmc"]
+    assert ncmc["available_since"] == "2026-11-12"
+    assert ncmc["single_journey_discount_percent"] == 25
+    assert "above Rs 20" in ncmc["discount_condition"]
+    assert ncmc["issuance_fee"]["amount_inr"] == 50
+    assert ncmc["issuance_fee"]["refundable"] is False
+    assert "Ticket vending machines (TVMs)" in ncmc["recharge_channels"]
+    assert any("not confirmed" in note for note in ncmc["notes"])
+
+
+def test_ticketing_info_returns_copy():
+    info = mdb.get_ticketing_info()
+    info["promotional_offer"]["valid_through"] = "mutated"
+    assert (
+        mdb.get_ticketing_info()["promotional_offer"]["valid_through"] == "2026-12-31"
+    )
 
 
 # ============================================================
@@ -261,6 +432,7 @@ def test_assistant_registers_metro_tools():
         "list_stations",
         "get_station_info",
         "lookup_fare",
+        "get_ticketing_info",
         "get_metro_schedule",
         "get_next_departure",
     }

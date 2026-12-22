@@ -51,7 +51,31 @@ uv run python src/agent.py download-files
 
 This downloads Silero VAD and the LiveKit turn detector models.
 
-### 4. Run the agent
+### 4. Build or update the metro database
+
+`data/bhopal_metro.json` is the editable source of truth. The runtime reads the generated SQLite database `data/bhopal_metro.db` through `src/metro_database.py`. Do not edit the generated database directly; rebuild it with the importer, which validates the JSON and creates STRICT tables (SQLite 3.37+ required; Python 3.13 includes a supported version).
+
+PowerShell (from the repository root):
+
+```powershell
+cd backend
+uv run python scripts/import_bhopal_metro.py --dry-run
+uv run python scripts/import_bhopal_metro.py
+```
+
+Linux (from the repository root):
+
+```bash
+(cd backend && uv run python scripts/import_bhopal_metro.py --dry-run)
+(cd backend && uv run python scripts/import_bhopal_metro.py)
+```
+
+- `--dry-run` validates and prints counts without writing anything.
+- A plain import creates a missing database (no backup), or updates a stale one after backing up the existing database to `data/backups/` and recording old/new history.
+- `--startup` is the safe startup check used by `start_app.ps1` and `start_app.sh`: it creates the database only when missing, exits successfully with no changes when the JSON SHA matches, and fails with explicit instructions if an existing database is stale. It never silently re-imports or creates backups.
+- `--force` re-imports even when the current database SHA matches. The importer refuses `voice_agent.db` and never touches call/user tables.
+
+### 5. Run the agent
 
 ```bash
 # Development mode (auto-reload)
@@ -184,9 +208,19 @@ The project includes an eval suite based on the LiveKit Agents [testing framewor
 uv run pytest
 ```
 
-Tests are in [`tests/test_agent.py`](tests/test_agent.py) and use LLM-as-judge evaluations to verify the agent behaves correctly (friendly greetings, grounding, refusing harmful requests).
+Data-layer, migration, and JSON-versus-SQLite parity tests are offline:
 
-To run tests in CI, you'll need to add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` as repository secrets.
+```bash
+uv run pytest tests/test_metro_database.py tests/test_metro_import.py tests/test_metro_database_parity.py
+```
+
+`tests/test_agent.py` uses LLM-as-judge evaluations to verify the agent behaves correctly (friendly greetings, grounding, refusing harmful requests). Run the full suite with:
+
+```bash
+uv run pytest
+```
+
+To run agent eval tests in CI, you'll need to add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` as repository secrets.
 
 ## Deployment
 
@@ -215,13 +249,22 @@ docker run --env-file .env.local murf-voice-agent
 ```
 backend/
 ├── src/
-│   └── agent.py          # Agent entrypoint — pipeline, prompt, config
+│   ├── agent.py             # Agent entrypoint — pipeline, prompt, config
+│   └── metro_database.py    # Read-only access to the generated metro DB
+├── scripts/
+│   └── import_bhopal_metro.py  # Validate JSON and build/update the metro DB
+├── data/
+│   ├── bhopal_metro.json    # Canonical metro dataset
+│   └── bhopal_metro.db      # Generated runtime database
 ├── tests/
-│   └── test_agent.py     # LLM-judged eval suite
-├── .env.example           # Environment variable template
-├── pyproject.toml         # Python dependencies (uv)
-├── Dockerfile             # Production container
-└── railway.toml           # Railway deploy config
+│   ├── test_agent.py        # LLM-judged eval suite
+│   ├── test_metro_database.py  # Runtime data-layer tests
+│   ├── test_metro_import.py    # Migration/backup/startup tests
+│   └── test_metro_database_parity.py  # JSON-vs-SQLite parity tests
+├── .env.example             # Environment variable template
+├── pyproject.toml           # Python dependencies (uv)
+├── Dockerfile               # Production container
+└── railway.toml             # Railway deploy config
 ```
 
 ## Links
